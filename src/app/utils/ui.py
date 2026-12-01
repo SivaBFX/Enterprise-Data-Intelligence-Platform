@@ -3,7 +3,7 @@
 from contextlib import contextmanager
 import html
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Mapping, Optional
+from typing import Any, Collection, Dict, Iterable, List, Mapping, Optional
 
 import pandas as pd
 import streamlit as st
@@ -1851,8 +1851,12 @@ def _render_nav_item(
     )
 
 
-def render_sidebar(active_page: str = "Executive Overview") -> None:
-    """Render the minimal light enterprise sidebar navigation."""
+def render_sidebar(
+    active_page: str = "Executive Overview",
+    allowed_pages: Optional[Collection[str]] = None,
+) -> None:
+    """Render the minimal light enterprise sidebar navigation, optionally filtered by role."""
+    allowed_set = set(allowed_pages) if allowed_pages is not None else None
     with st.sidebar:
         _render_html(
             '<div class="saas-sidebar-brand">'
@@ -1870,8 +1874,15 @@ def render_sidebar(active_page: str = "Executive Overview") -> None:
         )
 
         for group in SIDEBAR_NAV_GROUPS:
+            visible_items = (
+                [item for item in group["items"] if item[1] in allowed_set]
+                if allowed_set is not None
+                else list(group["items"])
+            )
+            if not visible_items:
+                continue
             _render_html(f'<div class="saas-nav-group-label">{_escape(group["group"])}</div>')
-            for label, path, icon in group["items"]:
+            for label, path, icon in visible_items:
                 if _page_exists(path):
                     st.page_link(path, label=label, icon=icon)
                 else:
@@ -1920,6 +1931,9 @@ def render_top_navigation(
     current_page: str = "Executive Overview",
     status_text: Optional[str] = "Gold Layer · Live Sync",
     status_tone: str = "success",
+    user_initials: str = "SM",
+    user_display: Optional[str] = None,
+    active_role_label: Optional[str] = None,
 ) -> None:
     """Render the crisp minimal SaaS top navigation bar with breadcrumbs and utility controls."""
     crumbs = breadcrumbs or ["Residential Property Intelligence", current_page]
@@ -1956,10 +1970,16 @@ def render_top_navigation(
                         st.cache_data.clear()
                     st.rerun()
             with r2:
+                tooltip_parts = [p for p in (user_display, active_role_label) if p]
+                tooltip_attr = (
+                    f' title="{_escape(" · ".join(tooltip_parts))}"'
+                    if tooltip_parts
+                    else ""
+                )
                 _render_html(
-                    '<div style="display:flex;align-items:center;justify-content:flex-end;height:32px;">'
-                    '<div class="top-nav-avatar">SM <span class="top-nav-avatar-chevron">▼</span></div>'
-                    '</div>'
+                    f'<div style="display:flex;align-items:center;justify-content:flex-end;height:32px;">'
+                    f'<div class="top-nav-avatar"{tooltip_attr}>{_escape(user_initials)} <span class="top-nav-avatar-chevron">▼</span></div>'
+                    f'</div>'
                 )
 
     _render_html('<div style="height:4px;"></div>')
@@ -2033,15 +2053,19 @@ def render_quick_actions(actions: List[Mapping[str, Any]]) -> None:
 def render_header(
     active_page: str = "Portfolio",
     active_section: str = "Today",
-    user_name: str = "Executive Studio",
-    user_role: str = "Portfolio Lead",
-    user_initials: str = "ES",
+    user_name: Optional[str] = None,
+    user_role: Optional[str] = None,
+    user_initials: Optional[str] = None,
+    allowed_pages: Optional[Collection[str]] = None,
 ) -> None:
-    """Render the enterprise SaaS shell: Dark Navy Sidebar + Top Navigation."""
-    render_sidebar(active_page=active_page)
+    """Render the enterprise SaaS shell: light sidebar + top navigation."""
+    render_sidebar(active_page=active_page, allowed_pages=allowed_pages)
     render_top_navigation(
         breadcrumbs=["Residential Property Intelligence", active_page],
         current_page=active_page,
+        user_initials=user_initials or "SM",
+        user_display=user_name,
+        active_role_label=user_role,
     )
 
 

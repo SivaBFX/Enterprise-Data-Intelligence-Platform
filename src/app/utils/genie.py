@@ -22,6 +22,65 @@ SUGGESTED_QUESTIONS = [
     "12-month revenue & NOI trend?",
 ]
 
+PERSONA_SUGGESTED_QUESTIONS: Dict[str, List[str]] = {
+    "portfolio_exec": [
+        "Which markets are contributing the highest NOI?",
+        "What are the biggest portfolio risks?",
+        "How has occupancy changed over time?",
+        "12-month revenue & NOI trend?",
+    ],
+    "market_ops": [
+        "Which market has the lowest occupancy?",
+        "Compare NOI across all markets.",
+        "Which market needs operational attention?",
+        "Compare OpEx ratios across markets.",
+    ],
+    "asset_manager": [
+        "Which properties have the lowest occupancy?",
+        "Which assets have declining NOI?",
+        "What are the top-performing properties?",
+        "Low occupancy or negative NOI?",
+    ],
+    "maintenance_capex": [
+        "Which properties have the most open work orders?",
+        "What is the average work order completion time?",
+        "Which properties have the highest CapEx spending?",
+        "CapEx investment by category & market?",
+    ],
+}
+
+PERSONA_QUESTION_GROUP_MAP: Dict[str, List[str]] = {
+    "portfolio_exec": ["Portfolio & Financials", "Markets"],
+    "market_ops": ["Markets", "Properties"],
+    "asset_manager": ["Properties"],
+    "maintenance_capex": ["Maintenance & CapEx"],
+}
+
+
+def get_suggested_questions_for_persona(persona_key: Optional[str] = None) -> List[str]:
+    """Return suggested Genie questions tailored to a specific persona key."""
+    if persona_key and persona_key in PERSONA_SUGGESTED_QUESTIONS:
+        return list(PERSONA_SUGGESTED_QUESTIONS[persona_key])
+    return list(SUGGESTED_QUESTIONS)
+
+
+def get_question_groups_for_personas(persona_keys: Optional[List[str]] = None) -> Dict[str, List[str]]:
+    """Return Genie suggested question tabs scoped to the user's authorized personas."""
+    if not persona_keys:
+        return dict(SUGGESTED_QUESTION_GROUPS)
+    allowed_groups: List[str] = []
+    for p_key in persona_keys:
+        for grp in PERSONA_QUESTION_GROUP_MAP.get(p_key, []):
+            if grp not in allowed_groups:
+                allowed_groups.append(grp)
+    if not allowed_groups:
+        return dict(SUGGESTED_QUESTION_GROUPS)
+    return {
+        grp: SUGGESTED_QUESTION_GROUPS[grp]
+        for grp in allowed_groups
+        if grp in SUGGESTED_QUESTION_GROUPS
+    }
+
 SUGGESTED_QUESTION_GROUPS: Dict[str, List[str]] = {
     "Portfolio & Financials": [
         "How have monthly rental revenue and NOI trended across the last 12 months?",

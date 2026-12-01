@@ -12,6 +12,7 @@ from databricks.sdk.core import Config
 from utils.monitoring import record_event
 
 _VALID_IDENTIFIER_RE = re.compile(r"^[A-Za-z0-9_`.-]+$")
+_VALID_COLUMN_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 _READ_ONLY_PREFIX_RE = re.compile(r"^(SELECT|WITH|DESCRIBE|SHOW)\b", re.IGNORECASE)
 _FORBIDDEN_SQL_RE = re.compile(
     r"\b(DROP|DELETE|INSERT|UPDATE|ALTER|CREATE|TRUNCATE|MERGE|GRANT|REVOKE)\b",
@@ -25,6 +26,51 @@ def _validate_table_identifier(table_name: str) -> str:
     if not cleaned or not _VALID_IDENTIFIER_RE.match(cleaned):
         raise ValueError(f"Invalid Unity Catalog table identifier: {table_name!r}")
     return cleaned
+
+
+def _validate_column_identifier(column_name: str) -> str:
+    """Validate a SQL column identifier before interpolating into SELECT."""
+    cleaned = (column_name or "").strip()
+    if not cleaned or not _VALID_COLUMN_RE.match(cleaned):
+        raise ValueError(f"Invalid SQL column identifier: {column_name!r}")
+    return cleaned
+
+
+def is_permission_denied_error(exc: BaseException) -> bool:
+    """Return True when an exception indicates Unity Catalog or token authorization denial."""
+    msg = str(exc).lower()
+    markers = (
+        "permission_denied",
+        "insufficient_permissions",
+        "does not have",
+        "unauthorized",
+        "forbidden",
+        "403",
+        "401",
+        "insufficient_scope",
+        "invalid_scope",
+        "invalid_token",
+    )
+    return any(marker in msg for marker in markers)
+
+
+def sanitize_sql_error(exc: BaseException) -> str:
+    """Return a user-safe error summary without exposing raw SQL statements or credentials."""
+    msg = str(exc)
+    msg_lower = msg.lower()
+    if "sql warehouse resource is not configured" in msg_lower or "databricks_warehouse_id" in msg_lower:
+        return "SQL Warehouse resource is not configured for this environment."
+    if "insufficient_scope" in msg_lower or "invalid_scope" in msg_lower:
+        return (
+            "The Databricks App user token does not include the required 'sql' authorization scope. "
+            "Add the 'sql' scope under Databricks App User Authorization."
+        )
+    if is_permission_denied_error(exc):
+        return (
+            "Access to the requested Unity Catalog resource is denied or pending permission grant "
+            "for your Databricks user/group."
+        )
+    return f"Unable to complete Databricks SQL query ({type(exc).__name__})."
 
 
 def validate_read_only_sql(sql_query: str) -> str:
@@ -95,40 +141,54 @@ def resolve_table_name(env_var: str, default_table: str) -> str:
     return _validate_table_identifier(configured or default_table)
 
 
-def get_connection():
-    """Create a Databricks SQL Warehouse connection using Databricks SDK auth."""
+def get_connection(access_token: Optional[str] = None):
+    """Create a Databricks SQL Warehouse connection using OBO user token or SDK auth."""
     # Ensure Databricks host/token in st.secrets are propagated to os.environ for Databricks SDK
     for secret_key in ("DATABRICKS_HOST", "DATABRICKS_TOKEN"):
         s_val = _get_config_value(secret_key)
         if s_val and secret_key not in os.environ:
             os.environ[secret_key] = s_val
 
-    cfg = Config()
-
     warehouse_id = _get_config_value("DATABRICKS_WAREHOUSE_ID")
-
     if not warehouse_id:
         raise ValueError(
             "SQL Warehouse resource is not configured.\n"
             "If running locally, set DATABRICKS_WAREHOUSE_ID in .streamlit/secrets.toml or your environment."
         )
 
-    server_hostname = cfg.host.replace("https://", "").replace("http://", "")
+    cfg = Config()
+    host = cfg.host or _get_config_value("DATABRICKS_HOST")
+    if not host:
+        raise ValueError("Databricks workspace host is not configured.")
+
+    server_hostname = host.replace("https://", "").replace("http://", "").rstrip("/")
+    http_path = f"/sql/1.0/warehouses/{warehouse_id}"
+
+    cleaned_token = (access_token or "").strip()
+    if cleaned_token:
+        return sql.connect(
+            server_hostname=server_hostname,
+            http_path=http_path,
+            access_token=cleaned_token,
+        )
 
     return sql.connect(
         server_hostname=server_hostname,
-        http_path=f"/sql/1.0/warehouses/{warehouse_id}",
+        http_path=http_path,
         credentials_provider=lambda: cfg.authenticate,
     )
 
 
-def run_query(sql_query: str) -> pd.DataFrame:
+def run_query(sql_query: str, access_token: Optional[str] = None) -> pd.DataFrame:
     """Execute a validated read-only SQL statement and record latency telemetry."""
     safe_sql = validate_read_only_sql(sql_query)
     started = time.perf_counter()
     target_preview = safe_sql.split()[0].upper()
+    cleaned_token = (access_token or "").strip() or None
+    auth_mode = "obo" if cleaned_token else "sp"
     try:
-        with get_connection() as connection:
+        conn = get_connection(access_token=cleaned_token) if cleaned_token else get_connection()
+        with conn as connection:
             with connection.cursor() as cursor:
                 cursor.execute(safe_sql)
                 rows = cursor.fetchall()
@@ -144,7 +204,7 @@ def run_query(sql_query: str) -> pd.DataFrame:
             target=target_preview,
             status="ok",
             duration_ms=elapsed_ms,
-            detail=f"rows={len(df)}",
+            detail=f"rows={len(df)} auth={auth_mode}",
         )
         return df
     except Exception as exc:
@@ -154,23 +214,39 @@ def run_query(sql_query: str) -> pd.DataFrame:
             target=target_preview,
             status="error",
             duration_ms=elapsed_ms,
-            detail=type(exc).__name__,
+            detail=f"{type(exc).__name__} auth={auth_mode}",
         )
         raise
 
 
-def query_table(table_name: str, limit: int = 10) -> pd.DataFrame:
+def query_table(
+    table_name: str,
+    limit: int = 10,
+    columns: Optional[Iterable[str]] = None,
+    access_token: Optional[str] = None,
+) -> pd.DataFrame:
     """Query rows from a Unity Catalog table up to the requested positive limit."""
     safe_table = _validate_table_identifier(table_name)
     safe_limit = max(1, int(limit))
-    return run_query(f"SELECT * FROM {safe_table} LIMIT {safe_limit}")
+    if columns is not None:
+        safe_cols = [_validate_column_identifier(col) for col in columns]
+        if not safe_cols:
+            raise ValueError("Column projection list must not be empty.")
+        select_clause = ", ".join(safe_cols)
+    else:
+        select_clause = "*"
+    sql_stmt = f"SELECT {select_clause} FROM {safe_table} LIMIT {safe_limit}"
+    return run_query(sql_stmt, access_token=access_token) if access_token else run_query(sql_stmt)
 
 
-def get_table_row_count(table_name: str) -> Optional[int]:
+def get_table_row_count(
+    table_name: str, access_token: Optional[str] = None
+) -> Optional[int]:
     """Return total row count for a table, or None if unavailable."""
     try:
         safe_table = _validate_table_identifier(table_name)
-        df = run_query(f"SELECT COUNT(*) AS row_count FROM {safe_table}")
+        sql_stmt = f"SELECT COUNT(*) AS row_count FROM {safe_table}"
+        df = run_query(sql_stmt, access_token=access_token) if access_token else run_query(sql_stmt)
         if df.empty:
             return None
         return int(df.iloc[0]["row_count"])
@@ -178,11 +254,18 @@ def get_table_row_count(table_name: str) -> Optional[int]:
         return None
 
 
-def get_table_freshness(table_name: str) -> Dict[str, Any]:
+def get_table_freshness(
+    table_name: str, access_token: Optional[str] = None
+) -> Dict[str, Any]:
     """Inspect latest Delta Lake commit metadata via DESCRIBE HISTORY."""
     try:
         safe_table = _validate_table_identifier(table_name)
-        history_df = run_query(f"DESCRIBE HISTORY {safe_table} LIMIT 1")
+        sql_stmt = f"DESCRIBE HISTORY {safe_table} LIMIT 1"
+        history_df = (
+            run_query(sql_stmt, access_token=access_token)
+            if access_token
+            else run_query(sql_stmt)
+        )
         if history_df.empty:
             return {"status": "unavailable", "table": safe_table}
 
@@ -204,7 +287,7 @@ def get_table_freshness(table_name: str) -> Dict[str, Any]:
         return {
             "status": "unavailable",
             "table": table_name,
-            "reason": str(exc),
+            "reason": sanitize_sql_error(exc),
         }
 
 

@@ -4,21 +4,23 @@ Provides interactive natural-language question answering via Databricks AI/BI Ge
 and deterministic specialist decision-support agents with traceable SQL.
 """
 
+import html
 from typing import Optional
 
 import streamlit as st
 
 from utils.agents import (
     AGENT_SPEC_MAP,
-    AGENT_SPECS,
     AgentResult,
+    get_authorized_agents,
     run_agent_analysis,
 )
+from utils.authorization import AuthorizationContext, require_authorized_page
 from utils.genie import (
-    SUGGESTED_QUESTION_GROUPS,
     GenieResponse,
     ask_genie,
     get_genie_space_info,
+    get_question_groups_for_personas,
     is_genie_configured,
     render_genie_response,
 )
@@ -40,10 +42,10 @@ st.set_page_config(
 )
 
 
-def _render_genie_chat_tab() -> None:
+def _render_genie_chat_tab(auth_ctx: AuthorizationContext) -> None:
     """Render Databricks AI/BI Genie interactive chat workspace."""
     space_info = get_genie_space_info()
-    status_tone = "success" if space_info.get("status") == "available" else "warning"
+    status_tone = "success" if space_info.get("configured") else "warning"
 
     render_section_header(
         title="Conversational Business Intelligence",
@@ -52,14 +54,17 @@ def _render_genie_chat_tab() -> None:
         badge_tone=status_tone,
     )
 
+    persona_keys = [p.key for p in auth_ctx.authorized_personas]
+    question_groups = get_question_groups_for_personas(persona_keys)
+
     with st.container(border=True):
         st.markdown(
             '<div style="font-size:0.88rem;color:#202B38;font-weight:650;margin-bottom:6px;">'
-            'Suggested Executive Questions</div>',
+            'Suggested Role-Tailored Questions</div>',
             unsafe_allow_html=True,
         )
-        tabs = st.tabs(list(SUGGESTED_QUESTION_GROUPS.keys()))
-        for tab, (group_name, questions) in zip(tabs, SUGGESTED_QUESTION_GROUPS.items()):
+        tabs = st.tabs(list(question_groups.keys()))
+        for tab, (group_name, questions) in zip(tabs, question_groups.items()):
             with tab:
                 cols = st.columns(len(questions))
                 for col, q in zip(cols, questions):
@@ -86,6 +91,11 @@ def _render_genie_chat_tab() -> None:
                 st.session_state["genie_ws_active_q"] = None
                 st.rerun()
 
+        st.caption(
+            "Suggested prompts are filtered to your authorized persona(s). "
+            "Databricks Genie conversations query the shared Genie Space under workspace Genie Space permissions."
+        )
+
     query_to_run = user_question if ask_pressed and user_question.strip() else active_q
 
     if query_to_run:
@@ -106,7 +116,7 @@ def _render_genie_chat_tab() -> None:
                 st.markdown(
                     f'<div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;padding-bottom:10px;border-bottom:1px solid #E2E8F0;">'
                     f'<div style="width:28px;height:28px;border-radius:999px;background:#172B4D;color:#ffffff;display:flex;align-items:center;justify-content:center;font-size:0.75rem;font-weight:700;flex-shrink:0;">Q</div>'
-                    f'<div style="font-size:0.95rem;font-weight:700;color:#172B4D;line-height:1.35;">{resp.question}</div>'
+                    f'<div style="font-size:0.95rem;font-weight:700;color:#172B4D;line-height:1.35;">{html.escape(resp.question)}</div>'
                     f'</div>',
                     unsafe_allow_html=True,
                 )
@@ -114,35 +124,48 @@ def _render_genie_chat_tab() -> None:
     else:
         render_empty_state(
             "Conversational Workspace Ready",
-            "Ask any question above or select an executive suggested prompt to query the Unity Catalog Gold layer with Genie.",
+            "Ask any question above or select a suggested prompt to query the Unity Catalog Gold layer with Genie.",
             tone="neutral",
         )
 
 
-def _render_specialist_agents_tab() -> None:
-    """Render deterministic Gold-data decision support specialist agents."""
+def _render_specialist_agents_tab(auth_ctx: AuthorizationContext) -> None:
+    """Render deterministic Gold-data decision support specialist agents for authorized roles."""
+    authorized_specs = get_authorized_agents(auth_ctx.allowed_agents)
     render_section_header(
         title="Deterministic Decision-Support Specialists",
-        subtitle="Auditable Gold-table analysis with traceable SQL statements.",
-        badge="4 Approved Analysts",
+        subtitle="Auditable Gold-table analysis executed via your user OBO permissions.",
+        badge=f"{len(authorized_specs)} Authorized Analyst{'s' if len(authorized_specs) != 1 else ''}",
         badge_tone="info",
     )
 
-    selected_key = st.session_state.get("selected_agent_key", "portfolio")
+    if not authorized_specs:
+        render_empty_state(
+            "No Authorized Specialist Agents",
+            "Your current Databricks group membership has no mapped specialist analysts.",
+            tone="warning",
+        )
+        return
 
-    agent_cols = st.columns(4)
-    for col, spec in zip(agent_cols, AGENT_SPECS):
+    allowed_keys = [s.key for s in authorized_specs]
+    selected_key = st.session_state.get("selected_agent_key", allowed_keys[0])
+    if selected_key not in allowed_keys:
+        selected_key = allowed_keys[0]
+        st.session_state["selected_agent_key"] = selected_key
+
+    agent_cols = st.columns(len(authorized_specs))
+    for col, spec in zip(agent_cols, authorized_specs):
         is_active = selected_key == spec.key
         with col:
             with st.container(border=True):
                 st.markdown(
-                    f'<div style="font-weight:700;font-size:0.92rem;color:#172B4D;margin-bottom:4px;">{spec.name}</div>'
-                    f'<div style="margin-bottom:6px;">{status_badge_html("Approved Specialist", tone="info")}</div>'
-                    f'<div style="font-size:0.77rem;color:#64748B;min-height:48px;line-height:1.35;">{spec.role}</div>',
+                    f'<div style="font-weight:700;font-size:0.92rem;color:#172B4D;margin-bottom:4px;">{html.escape(spec.name)}</div>'
+                    f'<div style="margin-bottom:6px;">{status_badge_html("Authorized Specialist", tone="info")}</div>'
+                    f'<div style="font-size:0.77rem;color:#64748B;min-height:48px;line-height:1.35;">{html.escape(spec.role)}</div>',
                     unsafe_allow_html=True,
                 )
                 if st.button(
-                    f"Selected" if is_active else f"Consult {spec.name.split()[0]}",
+                    "Selected" if is_active else f"Consult {spec.name.split()[0]}",
                     key=f"agent_sel_{spec.key}",
                     type="primary" if is_active else "secondary",
                     use_container_width=True,
@@ -150,23 +173,30 @@ def _render_specialist_agents_tab() -> None:
                     st.session_state["selected_agent_key"] = spec.key
                     st.rerun()
 
-    spec = AGENT_SPEC_MAP.get(selected_key, AGENT_SPECS[0])
+    spec = AGENT_SPEC_MAP[selected_key]
 
     with st.container(border=True):
         st.markdown(
             f'<div style="font-size:1.1rem;font-weight:700;color:#172B4D;margin-bottom:4px;">'
-            f'Diagnostic Workspace: {spec.name}</div>'
-            f'<div style="font-size:0.8rem;color:#64748B;margin-bottom:12px;">{spec.role}</div>',
+            f'Diagnostic Workspace: {html.escape(spec.name)}</div>'
+            f'<div style="font-size:0.8rem;color:#64748B;margin-bottom:12px;">{html.escape(spec.role)}</div>',
             unsafe_allow_html=True,
         )
         sample_q = st.selectbox("Select Diagnostic Question", spec.sample_questions)
         if st.button(f"Execute Analysis via {spec.name}", type="primary"):
-            with st.spinner("Executing deterministic SQL against Unity Catalog Gold views..."):
-                res = run_agent_analysis(spec.key, sample_q)
+            with st.spinner("Executing deterministic SQL against authorized Unity Catalog Gold views..."):
+                res = run_agent_analysis(
+                    spec.key,
+                    sample_q,
+                    access_token=auth_ctx.identity.access_token,
+                    allowed_tables=auth_ctx.allowed_tables,
+                )
             st.success(res.summary)
             if res.findings:
                 for f in res.findings:
                     st.markdown(f"- {f}")
+            if res.evidence_df is not None and not res.evidence_df.empty:
+                st.dataframe(res.evidence_df, use_container_width=True, hide_index=True)
             if res.trace_sql:
                 st.code(res.trace_sql, language="sql")
 
@@ -174,22 +204,31 @@ def _render_specialist_agents_tab() -> None:
 def main() -> None:
     """Render the AI Business Assistant enterprise page."""
     apply_theme()
-    render_header("AI Business Assistant")
+    auth_ctx = require_authorized_page(
+        "pages/07_AI_Business_Assistant.py", "AI Business Assistant"
+    )
+    render_header(
+        "AI Business Assistant",
+        user_name=auth_ctx.identity.display_name,
+        user_role=auth_ctx.active_persona.full_title if auth_ctx.active_persona else None,
+        user_initials=auth_ctx.identity.initials,
+        allowed_pages=auth_ctx.allowed_pages,
+    )
 
     render_page_header(
         title="AI Business Assistant",
         description="Conversational analytics and specialized decision support powered by Databricks Genie and Unity Catalog.",
         domain_label="Analytics & AI",
-        reporting_period="Enterprise Assistant",
+        reporting_period=auth_ctx.active_persona.full_title if auth_ctx.active_persona else "Enterprise Assistant",
         status_text="Genie Configured" if is_genie_configured() else "Check Configuration",
         status_tone="success" if is_genie_configured() else "warning",
     )
 
     t1, t2 = st.tabs(["Databricks Genie Assistant", "Specialist Decision Agents"])
     with t1:
-        _render_genie_chat_tab()
+        _render_genie_chat_tab(auth_ctx)
     with t2:
-        _render_specialist_agents_tab()
+        _render_specialist_agents_tab(auth_ctx)
 
 
 if __name__ == "__main__":

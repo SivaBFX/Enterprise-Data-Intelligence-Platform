@@ -1,11 +1,11 @@
 """Specialist Gold-data analysts and business decision support agents (Milestone 8)."""
 
 from dataclasses import dataclass, field
-from typing import Callable, Dict, List, Optional
+from typing import Callable, Collection, Dict, List, Optional
 
 import pandas as pd
 
-from utils.database import coerce_numeric, query_table, resolve_table_name
+from utils.database import coerce_numeric, query_table, resolve_table_name, sanitize_sql_error
 
 
 @dataclass(frozen=True)
@@ -119,25 +119,130 @@ AGENT_SPECS: List[AgentSpec] = [
 AGENT_SPEC_MAP: Dict[str, AgentSpec] = {spec.key: spec for spec in AGENT_SPECS}
 
 
-def _run_portfolio_analyst(question: str) -> AgentResult:
-    """Analyze portfolio KPIs and property risk from approved Gold tables."""
+def get_authorized_agents(allowed_agent_keys: Optional[Collection[str]] = None) -> List[AgentSpec]:
+    """Return specialist agent specs permitted for the authenticated user."""
+    if allowed_agent_keys is None:
+        return list(AGENT_SPECS)
+    allowed_set = set(allowed_agent_keys)
+    return [spec for spec in AGENT_SPECS if spec.key in allowed_set]
+
+
+def _query_agent_table(
+    table_name: str,
+    limit: int,
+    columns: List[str],
+    access_token: Optional[str] = None,
+) -> pd.DataFrame:
+    """Query an authorized Gold table with column projection and OBO token when available."""
+    try:
+        return query_table(
+            table_name,
+            limit=limit,
+            columns=columns,
+            access_token=access_token,
+        )
+    except TypeError:
+        if access_token:
+            raise
+        # Backward compatibility when tests monkeypatch query_table(table_name, limit=...)
+        return query_table(table_name, limit=limit)
+
+
+def _run_portfolio_analyst(
+    question: str,
+    access_token: Optional[str] = None,
+    allowed_tables: Optional[Collection[str]] = None,
+) -> AgentResult:
+    """Analyze portfolio KPIs and/or property risk from authorized Gold tables."""
     kpi_table = resolve_table_name(
         "PORTFOLIO_KPIS_TABLE", "workspace.gold.gold_portfolio_kpis"
     )
     prop_table = resolve_table_name(
         "PROPERTY_PERFORMANCE_TABLE", "workspace.gold.gold_property_performance"
     )
+    allowed_set = set(allowed_tables) if allowed_tables is not None else None
+    can_read_kpi = allowed_set is None or kpi_table in allowed_set
+    can_read_prop = allowed_set is None or prop_table in allowed_set
 
-    kpi_df = query_table(kpi_table, limit=100)
-    prop_df = query_table(prop_table, limit=1000)
+    kpi_cols = [
+        "month_year",
+        "total_properties",
+        "total_occupied_days",
+        "total_service_days",
+        "total_rental_revenue",
+        "total_noi",
+    ]
+    prop_cols = [
+        "property_id",
+        "market_name",
+        "property_type",
+        "overall_occupancy_pct",
+        "total_rental_revenue",
+        "total_noi",
+        "operating_expense_ratio_pct",
+    ]
 
-    if kpi_df.empty:
+    kpi_df = (
+        _query_agent_table(kpi_table, limit=100, columns=kpi_cols, access_token=access_token)
+        if can_read_kpi
+        else pd.DataFrame()
+    )
+    prop_df = (
+        _query_agent_table(prop_table, limit=1000, columns=prop_cols, access_token=access_token)
+        if can_read_prop
+        else pd.DataFrame()
+    )
+
+    if kpi_df.empty and not can_read_prop:
         return AgentResult(
             agent_name="Portfolio Performance Analyst",
             question=question,
             implementation_mode="Implemented · Deterministic Gold Data",
             summary="No portfolio KPI records were returned from Unity Catalog.",
             source_tables=[kpi_table],
+        )
+
+    if kpi_df.empty and can_read_prop and prop_df.empty:
+        return AgentResult(
+            agent_name="Portfolio Performance Analyst",
+            question=question,
+            implementation_mode="Implemented · Deterministic Gold Data",
+            summary="No authorized portfolio or property records were returned from Unity Catalog.",
+            source_tables=[prop_table],
+        )
+
+    if kpi_df.empty and can_read_prop and not prop_df.empty:
+        prop_df = coerce_numeric(
+            prop_df,
+            [
+                "overall_occupancy_pct",
+                "total_rental_revenue",
+                "total_noi",
+                "operating_expense_ratio_pct",
+            ],
+        )
+        flagged = prop_df[
+            (prop_df["overall_occupancy_pct"] < 85.0) | (prop_df["total_noi"] <= 0)
+        ].sort_values("total_noi", ascending=True)
+        evidence_df = (flagged if not flagged.empty else prop_df.nsmallest(10, "total_noi"))[
+            prop_cols
+        ].head(15)
+        return AgentResult(
+            agent_name="Portfolio Performance Analyst",
+            question=question,
+            implementation_mode="Implemented · Deterministic Gold Data",
+            summary=f"Evaluated {len(prop_df)} property records from `{prop_table}`.",
+            findings=[
+                f"Asset risk scan: {int((prop_df['overall_occupancy_pct'] < 85.0).sum())} properties below 85.0% occupancy; "
+                f"{int((prop_df['total_noi'] <= 0).sum())} properties with non-positive total NOI."
+            ],
+            evidence_df=evidence_df,
+            trace_sql=(
+                f"SELECT {', '.join(prop_cols)}\nFROM {prop_table}\n"
+                "WHERE overall_occupancy_pct < 85.0 OR total_noi <= 0\nORDER BY total_noi ASC LIMIT 15;"
+            ),
+            source_tables=[prop_table],
+            recommended_action="Prioritize leasing incentives and OpEx audits on flagged properties.",
         )
 
     kpi_df = coerce_numeric(
@@ -248,18 +353,23 @@ def _run_portfolio_analyst(question: str) -> AgentResult:
         )
         rec = "Monitor MoM NOI margin and inspect markets showing occupancy compression."
 
+    used_tables = [kpi_table] + ([prop_table] if can_read_prop else [])
+    summary_txt = (
+        f"Evaluated {len(kpi_df)} reporting months from `{kpi_table}` and "
+        f"{len(prop_df)} property records from `{prop_table}`."
+        if can_read_prop
+        else f"Evaluated {len(kpi_df)} reporting months from `{kpi_table}`."
+    )
+
     return AgentResult(
         agent_name="Portfolio Performance Analyst",
         question=question,
         implementation_mode="Implemented · Deterministic Gold Data",
-        summary=(
-            f"Evaluated {len(kpi_df)} reporting months from `{kpi_table}` and "
-            f"{len(prop_df)} property records from `{prop_table}`."
-        ),
+        summary=summary_txt,
         findings=findings,
         evidence_df=evidence_df,
         trace_sql=trace_sql,
-        source_tables=[kpi_table, prop_table],
+        source_tables=used_tables,
         recommended_action=rec,
         simulated_preview=(
             f"[SIMULATED DEMO ONLY] Executive Brief Draft: Portfolio NOI stands at "
@@ -269,12 +379,30 @@ def _run_portfolio_analyst(question: str) -> AgentResult:
     )
 
 
-def _run_market_assistant(question: str) -> AgentResult:
+def _run_market_assistant(
+    question: str,
+    access_token: Optional[str] = None,
+    allowed_tables: Optional[Collection[str]] = None,
+) -> AgentResult:
     """Analyze market rankings, occupancy, and expense ratios from Gold market data."""
     market_table = resolve_table_name(
         "MARKET_MONTHLY_TABLE", "workspace.gold.gold_market_monthly"
     )
-    df = query_table(market_table, limit=1000)
+    mkt_cols = [
+        "month",
+        "market_name",
+        "region",
+        "property_count",
+        "total_occupied_days",
+        "total_service_days",
+        "total_rental_revenue",
+        "total_opex",
+        "total_noi",
+        "net_operating_revenue",
+    ]
+    df = _query_agent_table(
+        market_table, limit=1000, columns=mkt_cols, access_token=access_token
+    )
     if df.empty:
         return AgentResult(
             agent_name="Market Intelligence Assistant",
@@ -378,12 +506,31 @@ def _run_market_assistant(question: str) -> AgentResult:
     )
 
 
-def _run_maintenance_analyst(question: str) -> AgentResult:
+def _run_maintenance_analyst(
+    question: str,
+    access_token: Optional[str] = None,
+    allowed_tables: Optional[Collection[str]] = None,
+) -> AgentResult:
     """Analyze work-order backlog, cost concentration, and completion SLAs."""
     maint_table = resolve_table_name(
         "MAINTENANCE_TABLE", "workspace.gold.gold_maintenance_summary"
     )
-    df = query_table(maint_table, limit=1000)
+    maint_cols = [
+        "property_id",
+        "market_name",
+        "region",
+        "total_work_orders",
+        "total_maintenance_cost",
+        "avg_work_order_cost",
+        "avg_completion_days",
+        "open_work_orders",
+        "in_progress_work_orders",
+        "completed_work_orders",
+        "cancelled_work_orders",
+    ]
+    df = _query_agent_table(
+        maint_table, limit=1000, columns=maint_cols, access_token=access_token
+    )
     if df.empty:
         return AgentResult(
             agent_name="Maintenance Analyst",
@@ -481,12 +628,29 @@ def _run_maintenance_analyst(question: str) -> AgentResult:
     )
 
 
-def _run_capex_analyst(question: str) -> AgentResult:
+def _run_capex_analyst(
+    question: str,
+    access_token: Optional[str] = None,
+    allowed_tables: Optional[Collection[str]] = None,
+) -> AgentResult:
     """Analyze capital investments by category, market, and property."""
     capex_table = resolve_table_name(
         "CAPEX_TABLE", "workspace.gold.gold_capex_summary"
     )
-    df = query_table(capex_table, limit=50000)
+    capex_cols = [
+        "market_id",
+        "market_name",
+        "region",
+        "property_id",
+        "capex_month",
+        "category",
+        "investment_count",
+        "total_capex_amount",
+        "avg_capex_amount",
+    ]
+    df = _query_agent_table(
+        capex_table, limit=50000, columns=capex_cols, access_token=access_token
+    )
     if df.empty:
         return AgentResult(
             agent_name="CapEx Analyst",
@@ -602,7 +766,7 @@ def _run_capex_analyst(question: str) -> AgentResult:
     )
 
 
-AGENT_RUNNERS: Dict[str, Callable[[str], AgentResult]] = {
+AGENT_RUNNERS: Dict[str, Callable[..., AgentResult]] = {
     "portfolio": _run_portfolio_analyst,
     "market": _run_market_assistant,
     "maintenance": _run_maintenance_analyst,
@@ -610,10 +774,36 @@ AGENT_RUNNERS: Dict[str, Callable[[str], AgentResult]] = {
 }
 
 
-def run_agent_analysis(agent_key: str, question: str) -> AgentResult:
-    """Execute the requested specialist Gold-data agent."""
+def run_agent_analysis(
+    agent_key: str,
+    question: str,
+    access_token: Optional[str] = None,
+    allowed_tables: Optional[Collection[str]] = None,
+) -> AgentResult:
+    """Execute the requested specialist Gold-data agent with optional OBO token and table scope."""
     runner = AGENT_RUNNERS.get(agent_key)
     if runner is None:
         raise ValueError(f"Unknown agent key: {agent_key!r}")
-    return runner(question.strip() or AGENT_SPEC_MAP[agent_key].sample_questions[0])
+    spec = AGENT_SPEC_MAP[agent_key]
+    prompt = question.strip() or spec.sample_questions[0]
+    try:
+        if allowed_tables is not None:
+            allowed_set = set(allowed_tables)
+            if not any(tbl in allowed_set for tbl in spec.approved_tables):
+                return AgentResult(
+                    agent_name=spec.name,
+                    question=prompt,
+                    implementation_mode="Implemented · Deterministic Gold Data",
+                    summary="Access to this specialist analyst is restricted to authorized personas.",
+                    source_tables=[],
+                )
+        return runner(prompt, access_token=access_token, allowed_tables=allowed_tables)
+    except Exception as exc:
+        return AgentResult(
+            agent_name=spec.name,
+            question=prompt,
+            implementation_mode="Implemented · Deterministic Gold Data",
+            summary=sanitize_sql_error(exc),
+            source_tables=list(spec.approved_tables),
+        )
 

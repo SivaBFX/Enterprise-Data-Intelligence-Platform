@@ -9,34 +9,24 @@ from typing import Any, Dict, List, Optional
 import pandas as pd
 import streamlit as st
 
-from utils.database import (
-    coerce_numeric,
-    get_table_freshness,
-    query_table,
-    resolve_table_name,
+from utils.authorization import require_authorized_page
+from utils.database import sanitize_sql_error
+from utils.persona_views import (
+    MARKET_MONTHLY_NUMERIC_COLS as NUMERIC_COLS,
+    aggregate_market_slice as _aggregate_market_slice,
+    build_market_kpi_cards as _build_kpi_cards,
+    load_market_monthly_dataset,
 )
 from utils.ui import (
     apply_theme,
     chart_card,
-    pct_change,
     render_empty_state,
     render_formatted_table,
     render_header,
-    render_insight_card,
     render_kpi_row,
     render_page_header,
     render_section_header,
 )
-
-NUMERIC_COLS = [
-    "property_count",
-    "total_occupied_days",
-    "total_service_days",
-    "total_rental_revenue",
-    "total_noi",
-    "total_opex",
-    "net_operating_revenue",
-]
 
 st.set_page_config(
     page_title="Market Intelligence · Enterprise SaaS",
@@ -45,195 +35,41 @@ st.set_page_config(
 )
 
 
-@st.cache_data(ttl=300, show_spinner=False)
-def load_market_data() -> Dict[str, Any]:
-    """Load and normalize monthly market Gold data with Delta freshness."""
-    table_name = resolve_table_name(
-        "MARKET_MONTHLY_TABLE", "workspace.gold.gold_market_monthly"
-    )
-    df = query_table(table_name, limit=1000)
-
-    if not df.empty:
-        df = coerce_numeric(df, NUMERIC_COLS)
-        df["month"] = pd.to_datetime(df["month"], errors="coerce")
-        df = df.dropna(subset=["month"]).copy()
-        df["occupancy_pct"] = (
-            df["total_occupied_days"]
-            / df["total_service_days"].replace(0, pd.NA)
-            * 100.0
-        ).fillna(0.0)
-        df["noi_margin_pct"] = (
-            df["total_noi"]
-            / df["total_rental_revenue"].replace(0, pd.NA)
-            * 100.0
-        ).fillna(0.0)
-        df["opex_ratio_pct"] = (
-            df["total_opex"]
-            / df["total_rental_revenue"].replace(0, pd.NA)
-            * 100.0
-        ).fillna(0.0)
-
-    freshness = get_table_freshness(table_name)
-    return {"table_name": table_name, "df": df, "freshness": freshness}
-
-
-def _aggregate_market_slice(slice_df: pd.DataFrame) -> Dict[str, float]:
-    """Aggregate a cohort slice of market monthly records into top-line KPIs."""
-    if slice_df.empty:
-        return {
-            "properties": 0,
-            "occupied_days": 0,
-            "service_days": 0,
-            "occupancy": 0.0,
-            "revenue": 0.0,
-            "noi": 0.0,
-            "opex": 0.0,
-            "net_operating_revenue": 0.0,
-            "expense_ratio": 0.0,
-            "noi_margin": 0.0,
-            "property_count": 0,
-            "total_rental_revenue": 0.0,
-            "total_opex": 0.0,
-            "total_noi": 0.0,
-            "occupancy_pct": 0.0,
-            "noi_margin_pct": 0.0,
-            "opex_ratio_pct": 0.0,
-            "total_occupied_days": 0,
-            "total_service_days": 0,
-        }
-
-    prop_count = int(slice_df["property_count"].sum())
-    rev = float(slice_df["total_rental_revenue"].sum())
-    opex = float(slice_df["total_opex"].sum())
-    noi = float(slice_df["total_noi"].sum())
-    net_rev = float(slice_df["net_operating_revenue"].sum()) if "net_operating_revenue" in slice_df.columns else rev
-    occ_days = float(slice_df["total_occupied_days"].sum())
-    svc_days = float(slice_df["total_service_days"].sum())
-    occupancy = (occ_days / svc_days * 100.0) if svc_days else 0.0
-    noi_margin = (noi / rev * 100.0) if rev else 0.0
-    opex_ratio = (opex / rev * 100.0) if rev else 0.0
-
-    return {
-        "properties": prop_count,
-        "occupied_days": int(occ_days),
-        "service_days": int(svc_days),
-        "occupancy": occupancy,
-        "revenue": rev,
-        "noi": noi,
-        "opex": opex,
-        "net_operating_revenue": net_rev,
-        "expense_ratio": opex_ratio,
-        "noi_margin": noi_margin,
-        "property_count": prop_count,
-        "total_rental_revenue": rev,
-        "total_opex": opex,
-        "total_noi": noi,
-        "occupancy_pct": occupancy,
-        "noi_margin_pct": noi_margin,
-        "opex_ratio_pct": opex_ratio,
-        "total_occupied_days": int(occ_days),
-        "total_service_days": int(svc_days),
-    }
-
-
-def _build_kpi_cards(
-    current: Dict[str, float],
-    previous: Optional[Dict[str, float]],
-    period_label: str,
-    scope_label: str,
-) -> List[Dict[str, Any]]:
-    """Construct executive KPI cards with period-over-period comparisons."""
-    rev_delta = (
-        pct_change(current["total_rental_revenue"], previous["total_rental_revenue"])
-        if previous
-        else None
-    )
-    noi_delta = (
-        pct_change(current["total_noi"], previous["total_noi"]) if previous else None
-    )
-    occ_diff = (
-        (current["occupancy_pct"] - previous["occupancy_pct"]) if previous else None
-    )
-    margin_diff = (
-        (current["noi_margin_pct"] - previous["noi_margin_pct"]) if previous else None
-    )
-
-    return [
-        {
-            "label": "Total Properties",
-            "value": f"{int(current['property_count']):,}",
-            "delta": f"{scope_label}",
-            "delta_tone": "neutral",
-            "caption": f"Assets in {period_label}",
-            "icon": "⌂",
-        },
-        {
-            "label": "Weighted Occupancy",
-            "value": f"{current['occupancy_pct']:.2f}%",
-            "delta": (
-                f"{occ_diff:+.2f} pts MoM" if occ_diff is not None else "Baseline"
-            ),
-            "delta_tone": (
-                "success"
-                if (occ_diff or 0) >= 0
-                else ("danger" if (occ_diff or 0) < -1 else "warning")
-            ),
-            "caption": f"{current['total_occupied_days']:,} / {current['total_service_days']:,} days",
-            "icon": "👥",
-        },
-        {
-            "label": "Total Rental Revenue",
-            "value": f"${current['total_rental_revenue']:,.0f}",
-            "delta": (
-                f"{rev_delta:+.1f}% MoM" if rev_delta is not None else "Current Month"
-            ),
-            "delta_tone": (
-                "success"
-                if (rev_delta or 0) >= 0
-                else ("danger" if (rev_delta or 0) < -5 else "warning")
-            ),
-            "caption": "Gross rental income",
-            "icon": "$",
-        },
-        {
-            "label": "Total OpEx",
-            "value": f"${current['total_opex']:,.0f}",
-            "delta": f"{current['opex_ratio_pct']:.1f}% of revenue",
-            "delta_tone": "neutral",
-            "caption": "Operating expenditures",
-            "icon": "📊",
-        },
-        {
-            "label": "Net Operating Income",
-            "value": f"${current['total_noi']:,.0f}",
-            "delta": (
-                f"{noi_delta:+.1f}% MoM" if noi_delta is not None else "Current Month"
-            ),
-            "delta_tone": "success" if (noi_delta or 0) >= 0 else "danger",
-            "caption": "Rental revenue minus OpEx",
-            "icon": "📈",
-        },
-        {
-            "label": "NOI Margin",
-            "value": f"{current['noi_margin_pct']:.1f}%",
-            "delta": (
-                f"{margin_diff:+.1f} pts MoM" if margin_diff is not None else "Baseline"
-            ),
-            "delta_tone": "success" if (margin_diff or 0) >= 0 else "warning",
-            "caption": "NOI / Rental Revenue",
-            "icon": "🎯",
-        },
-    ]
-
-
 def main() -> None:
     """Render the Market Intelligence enterprise page."""
     apply_theme()
-    render_header("Market Intelligence")
+    auth_ctx = require_authorized_page(
+        "pages/03_Market_Intelligence.py", "Market Intelligence"
+    )
+    render_header(
+        "Market Intelligence",
+        user_name=auth_ctx.identity.display_name,
+        user_role=auth_ctx.active_persona.full_title if auth_ctx.active_persona else None,
+        user_initials=auth_ctx.identity.initials,
+        allowed_pages=auth_ctx.allowed_pages,
+    )
 
     try:
         with st.spinner("Loading market performance data from Databricks Gold layer..."):
-            payload = load_market_data()
+            payload = load_market_monthly_dataset(
+                auth_ctx.identity.cache_key,
+                _access_token=auth_ctx.identity.access_token,
+            )
+
+        if payload.get("error"):
+            render_page_header(
+                title="Market Intelligence",
+                description="Compare residential property performance across markets.",
+                domain_label="Market Intelligence",
+                status_text="Pending UC Access" if payload.get("permission_denied") else "Query Error",
+                status_tone="warning" if payload.get("permission_denied") else "danger",
+            )
+            render_empty_state(
+                "Unity Catalog Permission Pending" if payload.get("permission_denied") else "Unable to Load Market Data",
+                str(payload["error"]),
+                tone="warning" if payload.get("permission_denied") else "danger",
+            )
+            st.stop()
 
         df = payload["df"]
         if df.empty:
@@ -369,8 +205,7 @@ def main() -> None:
             status_text="Connection Issue",
             status_tone="danger",
         )
-        st.error("Unable to load market intelligence.")
-        st.exception(exc)
+        st.error(sanitize_sql_error(exc))
 
 
 if __name__ == "__main__":

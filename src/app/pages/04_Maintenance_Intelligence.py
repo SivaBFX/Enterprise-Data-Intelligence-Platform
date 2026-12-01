@@ -9,11 +9,13 @@ from typing import Any, Dict, List
 import pandas as pd
 import streamlit as st
 
-from utils.database import (
-    coerce_numeric,
-    get_table_freshness,
-    query_table,
-    resolve_table_name,
+from utils.authorization import require_authorized_page
+from utils.database import sanitize_sql_error
+from utils.persona_views import (
+    MAINTENANCE_NUMERIC_COLS as NUMERIC_COLS,
+    build_maintenance_kpi_cards as _build_maintenance_kpi_cards,
+    compute_maintenance_summary as _compute_maintenance_summary,
+    load_maintenance_summary_dataset,
 )
 from utils.ui import (
     apply_theme,
@@ -21,22 +23,10 @@ from utils.ui import (
     render_empty_state,
     render_formatted_table,
     render_header,
-    render_insight_card,
     render_kpi_row,
     render_page_header,
     render_section_header,
 )
-
-NUMERIC_COLS = [
-    "total_work_orders",
-    "total_maintenance_cost",
-    "avg_work_order_cost",
-    "avg_completion_days",
-    "open_work_orders",
-    "in_progress_work_orders",
-    "completed_work_orders",
-    "cancelled_work_orders",
-]
 
 st.set_page_config(
     page_title="Maintenance Intelligence · Enterprise SaaS",
@@ -45,131 +35,41 @@ st.set_page_config(
 )
 
 
-@st.cache_data(ttl=300, show_spinner=False)
-def load_maintenance_data() -> Dict[str, Any]:
-    """Load Gold maintenance summary data and Delta freshness metadata."""
-    table_name = resolve_table_name(
-        "MAINTENANCE_TABLE", "workspace.gold.gold_maintenance_summary"
-    )
-    df = query_table(table_name, limit=2000)
-    if not df.empty:
-        df = coerce_numeric(df, NUMERIC_COLS)
-        df["active_backlog"] = df["open_work_orders"] + df["in_progress_work_orders"]
-    freshness = get_table_freshness(table_name)
-    return {"table_name": table_name, "df": df, "freshness": freshness}
-
-
-def _compute_maintenance_summary(filtered: pd.DataFrame) -> Dict[str, Any]:
-    """Compute portfolio/filtered work-order KPIs preserving weighted completion logic."""
-    total_orders = int(filtered["total_work_orders"].sum())
-    total_cost = float(filtered["total_maintenance_cost"].sum())
-    open_orders = int(filtered["open_work_orders"].sum())
-    in_progress_orders = int(filtered["in_progress_work_orders"].sum())
-    completed_orders = int(filtered["completed_work_orders"].sum())
-    cancelled_orders = int(filtered["cancelled_work_orders"].sum())
-    active_backlog = open_orders + in_progress_orders
-
-    avg_cost = (total_cost / total_orders) if total_orders else 0.0
-
-    completed_weight = float((filtered["avg_completion_days"] * filtered["completed_work_orders"]).sum())
-    weighted_completion_days = (completed_weight / completed_orders) if completed_orders else 0.0
-    completion_rate_pct = (completed_orders / total_orders * 100.0) if total_orders else 0.0
-
-    return {
-        "total_properties": int(filtered["property_id"].nunique()),
-        "total_work_orders": total_orders,
-        "total_cost": total_cost,
-        "open_orders": open_orders,
-        "in_progress_orders": in_progress_orders,
-        "completed_orders": completed_orders,
-        "cancelled_orders": cancelled_orders,
-        "active_backlog": active_backlog,
-        "avg_cost": avg_cost,
-        "weighted_completion": weighted_completion_days,
-        "weighted_completion_days": weighted_completion_days,
-        "completion_rate": completion_rate_pct,
-        "completion_rate_pct": completion_rate_pct,
-    }
-
-
-def _build_maintenance_kpi_cards(summary: Dict[str, Any]) -> List[Dict[str, Any]]:
-    """Construct 8 operations KPI cards matching Master Prompt requirements."""
-    return [
-        {
-            "label": "Total Work Orders",
-            "value": f"{summary['total_work_orders']:,}",
-            "delta": f"{summary['total_properties']:,} properties",
-            "delta_tone": "neutral",
-            "caption": "All recorded work orders",
-            "icon": "🔧",
-        },
-        {
-            "label": "Open Work Orders",
-            "value": f"{summary['open_orders']:,}",
-            "delta": "Awaiting Triage" if summary['open_orders'] > 0 else "Clear",
-            "delta_tone": "warning" if summary['open_orders'] > 0 else "success",
-            "caption": "Unassigned or pending review",
-            "icon": "⏱️",
-        },
-        {
-            "label": "In-Progress Orders",
-            "value": f"{summary['in_progress_orders']:,}",
-            "delta": f"{summary['active_backlog']:,} active backlog",
-            "delta_tone": "info",
-            "caption": "Currently under repair",
-            "icon": "🔄",
-        },
-        {
-            "label": "Completed Orders",
-            "value": f"{summary['completed_orders']:,}",
-            "delta": f"{summary['completion_rate_pct']:.1f}% resolution",
-            "delta_tone": "success",
-            "caption": "Successfully resolved",
-            "icon": "✅",
-        },
-        {
-            "label": "Cancelled Orders",
-            "value": f"{summary['cancelled_orders']:,}",
-            "delta": "Voided / Duplicate",
-            "delta_tone": "neutral",
-            "caption": "Withdrawn work orders",
-            "icon": "🚫",
-        },
-        {
-            "label": "Total Maintenance Cost",
-            "value": f"${summary['total_cost']:,.0f}",
-            "delta": f"${(summary['total_cost'] / summary['total_properties'] if summary['total_properties'] else 0):,.0f} / asset",
-            "delta_tone": "neutral",
-            "caption": "Cumulative repair spend",
-            "icon": "$",
-        },
-        {
-            "label": "Avg Work Order Cost",
-            "value": f"${summary['avg_cost']:,.0f}",
-            "delta": "Per work order",
-            "delta_tone": "neutral",
-            "caption": "Mean expenditure per ticket",
-            "icon": "📊",
-        },
-        {
-            "label": "Avg Completion Days",
-            "value": f"{summary['weighted_completion_days']:.1f}d",
-            "delta": "SLA Benchmark",
-            "delta_tone": "success" if summary['weighted_completion_days'] <= 7 else "warning",
-            "caption": "Weighted resolution time",
-            "icon": "📅",
-        },
-    ]
-
-
 def main() -> None:
     """Render the Maintenance Intelligence enterprise page."""
     apply_theme()
-    render_header("Maintenance Intelligence")
+    auth_ctx = require_authorized_page(
+        "pages/04_Maintenance_Intelligence.py", "Maintenance Intelligence"
+    )
+    render_header(
+        "Maintenance Intelligence",
+        user_name=auth_ctx.identity.display_name,
+        user_role=auth_ctx.active_persona.full_title if auth_ctx.active_persona else None,
+        user_initials=auth_ctx.identity.initials,
+        allowed_pages=auth_ctx.allowed_pages,
+    )
 
     try:
         with st.spinner("Loading maintenance operations data from Databricks Gold layer..."):
-            payload = load_maintenance_data()
+            payload = load_maintenance_summary_dataset(
+                auth_ctx.identity.cache_key,
+                _access_token=auth_ctx.identity.access_token,
+            )
+
+        if payload.get("error"):
+            render_page_header(
+                title="Maintenance Intelligence",
+                description="Monitor work-order volume, resolution cycle times, and maintenance costs.",
+                domain_label="Maintenance Intelligence",
+                status_text="Pending UC Access" if payload.get("permission_denied") else "Query Error",
+                status_tone="warning" if payload.get("permission_denied") else "danger",
+            )
+            render_empty_state(
+                "Unity Catalog Permission Pending" if payload.get("permission_denied") else "Unable to Load Maintenance Data",
+                str(payload["error"]),
+                tone="warning" if payload.get("permission_denied") else "danger",
+            )
+            st.stop()
 
         df = payload["df"]
         if df.empty:
@@ -291,8 +191,7 @@ def main() -> None:
             status_text="Connection Issue",
             status_tone="danger",
         )
-        st.error("Unable to load maintenance intelligence.")
-        st.exception(exc)
+        st.error(sanitize_sql_error(exc))
 
 
 if __name__ == "__main__":

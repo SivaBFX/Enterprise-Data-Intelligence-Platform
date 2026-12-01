@@ -9,11 +9,11 @@ from typing import Any, Dict, List, Optional
 import pandas as pd
 import streamlit as st
 
-from utils.database import (
-    coerce_numeric,
-    get_table_freshness,
-    query_table,
-    resolve_table_name,
+from utils.authorization import require_authorized_page
+from utils.database import sanitize_sql_error
+from utils.persona_views import (
+    load_market_monthly_dataset,
+    load_portfolio_kpis_dataset,
 )
 from utils.ui import (
     apply_theme,
@@ -25,7 +25,6 @@ from utils.ui import (
     render_kpi_row,
     render_page_header,
     render_section_header,
-    status_badge_html,
 )
 
 st.set_page_config(
@@ -33,71 +32,6 @@ st.set_page_config(
     page_icon=":material/insights:",
     layout="wide",
 )
-
-
-@st.cache_data(ttl=300, show_spinner=False)
-def load_performance_datasets() -> Dict[str, Any]:
-    """Load monthly portfolio and market Gold records for multi-period trend analytics."""
-    port_tbl = resolve_table_name("PORTFOLIO_KPIS_TABLE", "workspace.gold.gold_portfolio_kpis")
-    mkt_tbl = resolve_table_name("MARKET_MONTHLY_TABLE", "workspace.gold.gold_market_monthly")
-
-    port_df = query_table(port_tbl, limit=1000)
-    mkt_df = query_table(mkt_tbl, limit=2000)
-
-    if not port_df.empty:
-        port_df = coerce_numeric(
-            port_df,
-            [
-                "total_properties",
-                "total_occupied_days",
-                "total_service_days",
-                "total_rental_revenue",
-                "total_noi",
-            ],
-        )
-        port_df["occupancy_pct"] = (
-            port_df["total_occupied_days"]
-            / port_df["total_service_days"].replace(0, pd.NA)
-            * 100.0
-        ).fillna(0.0)
-        port_df["noi_margin_pct"] = (
-            port_df["total_noi"]
-            / port_df["total_rental_revenue"].replace(0, pd.NA)
-            * 100.0
-        ).fillna(0.0)
-        port_df["calculated_opex"] = (
-            port_df["total_rental_revenue"] - port_df["total_noi"]
-        ).clip(lower=0.0)
-
-    if not mkt_df.empty:
-        mkt_df = coerce_numeric(
-            mkt_df,
-            [
-                "property_count",
-                "total_occupied_days",
-                "total_service_days",
-                "total_rental_revenue",
-                "total_noi",
-                "total_opex",
-            ],
-        )
-        mkt_df["occupancy_pct"] = (
-            mkt_df["total_occupied_days"]
-            / mkt_df["total_service_days"].replace(0, pd.NA)
-            * 100.0
-        ).fillna(0.0)
-        mkt_df["noi_margin_pct"] = (
-            mkt_df["total_noi"]
-            / mkt_df["total_rental_revenue"].replace(0, pd.NA)
-            * 100.0
-        ).fillna(0.0)
-
-    return {
-        "portfolio_df": port_df,
-        "market_df": mkt_df,
-        "freshness": get_table_freshness(port_tbl),
-        "table_name": port_tbl,
-    }
 
 
 def _build_performance_kpi_cards(port_df: pd.DataFrame) -> List[Dict[str, Any]]:
@@ -149,16 +83,47 @@ def _build_performance_kpi_cards(port_df: pd.DataFrame) -> List[Dict[str, Any]]:
 def main() -> None:
     """Render the Performance Analytics enterprise page."""
     apply_theme()
-    render_header("Performance Analytics")
+    auth_ctx = require_authorized_page(
+        "pages/06_Performance_Analytics.py", "Performance Analytics"
+    )
+    render_header(
+        "Performance Analytics",
+        user_name=auth_ctx.identity.display_name,
+        user_role=auth_ctx.active_persona.full_title if auth_ctx.active_persona else None,
+        user_initials=auth_ctx.identity.initials,
+        allowed_pages=auth_ctx.allowed_pages,
+    )
 
     try:
         with st.spinner("Aggregating historical performance analytics from Databricks Gold tables..."):
-            data = load_performance_datasets()
+            port_res = load_portfolio_kpis_dataset(
+                auth_ctx.identity.cache_key,
+                _access_token=auth_ctx.identity.access_token,
+            )
+            mkt_res = load_market_monthly_dataset(
+                auth_ctx.identity.cache_key,
+                _access_token=auth_ctx.identity.access_token,
+            )
 
-        port_df = data["portfolio_df"]
-        mkt_df = data["market_df"]
-        freshness = data["freshness"]
-        table_name = data.get("table_name", "workspace.gold.gold_portfolio_kpis")
+        if port_res.get("error"):
+            render_page_header(
+                title="Performance Analytics",
+                description="Longitudinal multi-metric performance trends across revenue, NOI, and occupancy.",
+                domain_label="Analytics & AI",
+                status_text="Pending UC Access" if port_res.get("permission_denied") else "Query Error",
+                status_tone="warning" if port_res.get("permission_denied") else "danger",
+            )
+            render_empty_state(
+                "Unity Catalog Permission Pending" if port_res.get("permission_denied") else "Unable to Load Performance Data",
+                str(port_res["error"]),
+                tone="warning" if port_res.get("permission_denied") else "danger",
+            )
+            return
+
+        port_df = port_res["df"]
+        mkt_df = mkt_res["df"] if not mkt_res.get("error") else pd.DataFrame()
+        freshness = port_res["freshness"]
+        table_name = port_res.get("table_name", "workspace.gold.gold_portfolio_kpis")
 
         if port_df.empty:
             render_page_header(
@@ -313,8 +278,7 @@ def main() -> None:
             status_text="Connection Issue",
             status_tone="danger",
         )
-        st.error("Unable to load performance analytics.")
-        st.exception(exc)
+        st.error(sanitize_sql_error(exc))
 
 
 if __name__ == "__main__":

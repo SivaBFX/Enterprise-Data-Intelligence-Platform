@@ -4,17 +4,16 @@ Provides Gold table health status, Delta Lake version & freshness timestamps,
 row counts, SQL Warehouse latency telemetry, and business metric definitions.
 """
 
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import pandas as pd
 import streamlit as st
 
+from utils.authorization import require_authorized_page
 from utils.database import (
     get_table_freshness,
     get_table_row_count,
-    query_table,
     resolve_table_name,
-    run_query,
 )
 from utils.monitoring import get_recent_events
 from utils.ui import (
@@ -110,17 +109,39 @@ DATA_PRODUCTS: List[Dict[str, Any]] = [
         "page_path": "pages/05_Investment_CapEx.py",
         "page_label": "Open Investment & CapEx",
     },
+    {
+        "key": "property_monthly",
+        "name": "Property Monthly Facts",
+        "env_var": "PROPERTY_MONTHLY_TABLE",
+        "default_table": "workspace.gold.gold_property_monthly",
+        "domain": "Properties",
+        "grain": "1 row per property per reporting month",
+        "description": "Monthly property-level revenue, rent, OpEx, occupancy, and NOI tracking across residential markets.",
+        "definitions": [
+            "NOI Margin (%) = noi / rental_revenue * 100",
+            "Monthly Occupancy (%) = occupancy_rate_pct",
+        ],
+        "page_path": "pages/02_Property_Intelligence.py",
+        "page_label": "Open Property Intelligence",
+    },
 ]
 
 
 @st.cache_data(ttl=120, show_spinner=False)
-def inspect_platform_health() -> Dict[str, Any]:
-    """Inspect Unity Catalog Gold tables, Delta versions, and row counts."""
+def inspect_platform_health(
+    cache_scope_key: str = "default",
+    allowed_tables: Optional[Tuple[str, ...]] = None,
+    _access_token: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Inspect authorized Unity Catalog Gold tables, Delta versions, and row counts."""
+    allowed_set = set(allowed_tables) if allowed_tables is not None else None
     tables_status = []
     for dp in DATA_PRODUCTS:
         tbl_name = resolve_table_name(dp["env_var"], dp["default_table"])
-        count = get_table_row_count(tbl_name)
-        freshness = get_table_freshness(tbl_name)
+        if allowed_set is not None and tbl_name not in allowed_set:
+            continue
+        count = get_table_row_count(tbl_name, access_token=_access_token)
+        freshness = get_table_freshness(tbl_name, access_token=_access_token)
         tables_status.append(
             {
                 "name": dp["name"],
@@ -141,7 +162,16 @@ def inspect_platform_health() -> Dict[str, Any]:
 def main() -> None:
     """Render the Data & Platform Health enterprise page."""
     apply_theme()
-    render_header("Data & Platform Health")
+    auth_ctx = require_authorized_page(
+        "pages/08_Data_Platform_Health.py", "Data & Platform Health"
+    )
+    render_header(
+        "Data & Platform Health",
+        user_name=auth_ctx.identity.display_name,
+        user_role=auth_ctx.active_persona.full_title if auth_ctx.active_persona else None,
+        user_initials=auth_ctx.identity.initials,
+        allowed_pages=auth_ctx.allowed_pages,
+    )
 
     render_page_header(
         title="Data & Platform Health",
@@ -153,18 +183,22 @@ def main() -> None:
     )
 
     with st.spinner("Checking Unity Catalog table health and Delta history..."):
-        health = inspect_platform_health()
+        health = inspect_platform_health(
+            cache_scope_key=auth_ctx.identity.cache_key,
+            allowed_tables=tuple(sorted(auth_ctx.allowed_tables)),
+            _access_token=auth_ctx.identity.access_token,
+        )
 
     tables = health["tables"]
     available_count = sum(1 for t in tables if t["status"] == "Available")
 
     kpi_cards = [
         {
-            "label": "Certified Gold Tables",
+            "label": "Authorized Gold Tables",
             "value": f"{len(tables)}",
             "delta": f"{available_count} / {len(tables)} Operational",
             "delta_tone": "success" if available_count == len(tables) else "warning",
-            "caption": "Unity Catalog Gold Tier",
+            "caption": "Scoped to your Databricks groups",
             "icon": "🛡️",
         },
         {
@@ -172,15 +206,15 @@ def main() -> None:
             "value": f"{sum(t['row_count'] for t in tables):,}",
             "delta": "Delta Lake Storage",
             "delta_tone": "neutral",
-            "caption": "Across 5 business domains",
+            "caption": "Across authorized Gold tables",
             "icon": "📊",
         },
         {
             "label": "SQL Warehouse",
             "value": "Connected",
-            "delta": "Databricks SQL",
+            "delta": "OBO User Auth",
             "delta_tone": "success",
-            "caption": "Service Principal Authentication",
+            "caption": "End-User Identity Enforced",
             "icon": "⚡",
         },
         {
@@ -188,7 +222,7 @@ def main() -> None:
             "value": "300s TTL",
             "delta": "Cache Active",
             "delta_tone": "info",
-            "caption": "Manual refresh supported",
+            "caption": "User-isolated cache keys",
             "icon": "🔄",
         },
     ]
@@ -196,27 +230,34 @@ def main() -> None:
 
     render_section_header(
         title="Unity Catalog Table Freshness & Operational Status",
-        subtitle="Live state of production Gold tables backing the Residential Property Intelligence platform.",
+        subtitle="Live state of authorized production Gold tables for your Databricks group membership.",
     )
 
-    health_df = pd.DataFrame(tables)[
-        ["name", "table_name", "domain", "status", "row_count", "version", "timestamp"]
-    ]
-    render_formatted_table(
-        health_df,
-        column_labels={
-            "name": "Data Product",
-            "table_name": "Unity Catalog Identifier",
-            "domain": "Domain",
-            "status": "Health Status",
-            "row_count": "Row Count",
-            "version": "Delta Version",
-            "timestamp": "Last Commit Time",
-        },
-        formats={
-            "row_count": "{:,}",
-        },
-    )
+    if tables:
+        health_df = pd.DataFrame(tables)[
+            ["name", "table_name", "domain", "status", "row_count", "version", "timestamp"]
+        ]
+        render_formatted_table(
+            health_df,
+            column_labels={
+                "name": "Data Product",
+                "table_name": "Unity Catalog Identifier",
+                "domain": "Domain",
+                "status": "Health Status",
+                "row_count": "Row Count",
+                "version": "Delta Version",
+                "timestamp": "Last Commit Time",
+            },
+            formats={
+                "row_count": "{:,}",
+            },
+        )
+    else:
+        render_empty_state(
+            "No Catalog Tables Mapped",
+            "No Gold Data Products match your authorized persona tables.",
+            tone="warning",
+        )
 
     render_section_header(
         title="Recent Platform Execution Events & Query Telemetry",

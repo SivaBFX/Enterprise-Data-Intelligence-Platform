@@ -7,6 +7,11 @@ from typing import Any, Dict, List, Optional
 import pandas as pd
 import streamlit as st
 
+from utils.authorization import (
+    AuthorizationContext,
+    render_access_denied_panel,
+    resolve_authorization,
+)
 from utils.database import (
     coerce_numeric,
     get_table_freshness,
@@ -14,14 +19,17 @@ from utils.database import (
     query_table,
     resolve_table_name,
     run_query,
+    sanitize_sql_error,
 )
 from utils.genie import (
     SUGGESTED_QUESTIONS,
     GenieResponse,
     ask_genie,
+    get_suggested_questions_for_persona,
     is_genie_configured,
     render_genie_response,
 )
+from utils.persona_views import render_persona_dashboard
 from utils.ui import (
     apply_theme,
     chart_card,
@@ -556,65 +564,94 @@ PERSONA_CARDS = [
 ]
 
 
-def _render_hero_and_personas(decision_count: int, summary: Dict[str, Any]) -> str:
-    """Render minimal SaaS hero headline on the left and role focus pills on the right."""
-    st.session_state.setdefault("ai_active_persona", "Portfolio Exec")
-    active_role = st.session_state["ai_active_persona"]
+def _render_authorized_hero_and_personas(auth_ctx: AuthorizationContext) -> str:
+    """Render minimal SaaS hero headline on the left and authorized role switcher on the right."""
+    active_persona = auth_ctx.active_persona
+    authorized = auth_ctx.authorized_personas
+    active_role = active_persona.display_name if active_persona else "Restricted"
 
     left_col, right_col = st.columns([1.0, 1.5])
     with left_col:
-        headline = (
-            f"{decision_count} decisions need you today"
-            if decision_count > 0
-            else "All portfolio metrics within baseline"
+        eyebrow = (
+            f"PERSONA · {active_persona.full_title.upper()}"
+            if active_persona
+            else "PORTFOLIO · RESTRICTED"
         )
         pill_html = (
             '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px;">'
-            '<span style="font-size:0.72rem;font-weight:700;letter-spacing:0.06em;'
-            'text-transform:uppercase;color:#059669;">PORTFOLIO · EXECUTIVE</span>'
+            f'<span style="font-size:0.72rem;font-weight:700;letter-spacing:0.06em;'
+            f'text-transform:uppercase;color:#059669;">{html.escape(eyebrow)}</span>'
             '<span style="color:#CBD5E1;margin:0 2px;">•</span>'
-            f'<span style="font-size:0.72rem;color:#64748B;font-weight:500;">● Gold Layer - {summary["latest_month"]} - {summary["history_months"]}M</span>'
+            f'<span style="font-size:0.72rem;color:#64748B;font-weight:500;">'
+            f'● Signed in as {html.escape(auth_ctx.identity.display_name)}</span>'
             "</div>"
         )
         st.markdown(pill_html, unsafe_allow_html=True)
+        headline = (
+            f"{active_persona.full_title} Command Center"
+            if active_persona
+            else "Access Restricted"
+        )
         st.markdown(
             f'<h1 style="font-size:1.35rem;font-weight:700;color:#0F172A;'
-            f'letter-spacing:-0.02em;margin:0 0 4px 0;line-height:1.25;">{headline}</h1>',
+            f'letter-spacing:-0.02em;margin:0 0 4px 0;line-height:1.25;">{html.escape(headline)}</h1>',
             unsafe_allow_html=True,
         )
-        st.caption(
-            f"Monitor NOI margins ({summary['noi_margin']:.1f}%), weighted occupancy ({summary['occupancy']:.2f}%), "
-            f"and operational exceptions across 5 residential markets."
+        desc = (
+            active_persona.description
+            if active_persona
+            else "No authorized persona groups resolved."
         )
+        st.caption(desc)
+        if auth_ctx.tamper_detected:
+            st.caption("Notice: Requested persona is not in your authorized Databricks groups; restored an authorized view.")
 
     with right_col:
-        st.caption("View as · focus perspectives mapped to Portfolio")
-        p_cols = st.columns(4)
-        for col, (role_name, display_label, icon_char) in zip(p_cols, PERSONA_CARDS):
-            with col:
-                is_selected = active_role == role_name
-                role_slug = role_name.lower().replace(" ", "_").replace("&", "and")
-                if st.button(
-                    display_label,
-                    icon=icon_char,
-                    key=f"persona_btn_{role_slug}",
-                    type="primary" if is_selected else "secondary",
-                    use_container_width=True,
-                ):
-                    st.session_state["ai_active_persona"] = role_name
-                    st.rerun()
+        if len(authorized) > 1:
+            st.caption("View as · authorized perspectives for your Databricks groups")
+            p_cols = st.columns(len(authorized))
+            for col, persona in zip(p_cols, authorized):
+                with col:
+                    is_selected = active_persona is not None and active_persona.key == persona.key
+                    role_slug = persona.display_name.lower().replace(" ", "_").replace("&", "and")
+                    if st.button(
+                        persona.display_name,
+                        icon=persona.icon,
+                        key=f"persona_btn_{role_slug}",
+                        type="primary" if is_selected else "secondary",
+                        use_container_width=True,
+                    ):
+                        st.session_state["ai_active_persona"] = persona.display_name
+                        st.rerun()
+        elif len(authorized) == 1:
+            st.caption("Authorized perspective · bound to your Databricks group")
+            single = authorized[0]
+            st.markdown(
+                f'<div style="display:inline-flex;align-items:center;gap:8px;padding:6px 12px;'
+                f'border-radius:8px;background:#D1FAE5;border:1px solid #A7F3D0;'
+                f'color:#065F46;font-size:0.80rem;font-weight:600;margin-top:4px;">'
+                f'<span>{single.icon}</span><span>{html.escape(single.full_title)}</span>'
+                f'<span style="opacity:0.75;font-weight:500;">({html.escape(single.group_name)})</span>'
+                f'</div>',
+                unsafe_allow_html=True,
+            )
 
     return active_role
 
 
-def render_genie_bar() -> None:
-    """Render the sleek AI Studio Genie search bar and response box."""
+def render_genie_bar(
+    persona_key: Optional[str] = None,
+    persona_title: Optional[str] = None,
+) -> None:
+    """Render the sleek AI Studio Genie search bar and persona-tailored suggested questions."""
     st.session_state.setdefault("genie_question_input", "")
     st.session_state.setdefault("genie_last_response", None)
     st.session_state.setdefault("genie_conversation_id", None)
     st.session_state.setdefault("genie_home_pending", None)
 
     triggered_question: Optional[str] = st.session_state.pop("genie_home_pending", None)
+    suggested = get_suggested_questions_for_persona(persona_key)
+    scope_subject = persona_title or "Portfolio"
 
     with st.container(border=True):
         input_col, ask_col, clear_col, full_col = st.columns([4.4, 1.25, 1.05, 1.3])
@@ -622,7 +659,7 @@ def render_genie_bar() -> None:
             question_text = st.text_input(
                 "Ask a business question",
                 key="genie_question_input",
-                placeholder='✦ Ask about Portfolio, e.g. "Which market delivered the highest NOI margin?"',
+                placeholder=f'✦ Ask Genie ({scope_subject}), e.g. "{suggested[0]}"',
                 label_visibility="collapsed",
             )
         with ask_col:
@@ -648,17 +685,21 @@ def render_genie_bar() -> None:
                 unsafe_allow_html=True,
             )
         with sq_1:
-            if st.button(SUGGESTED_QUESTIONS[0], key="genie_suggest_0", use_container_width=True):
-                triggered_question = SUGGESTED_QUESTIONS[0]
+            if st.button(suggested[0], key="genie_suggest_0", use_container_width=True):
+                triggered_question = suggested[0]
         with sq_2:
-            if st.button(SUGGESTED_QUESTIONS[1], key="genie_suggest_1", use_container_width=True):
-                triggered_question = SUGGESTED_QUESTIONS[1]
+            if st.button(suggested[1], key="genie_suggest_1", use_container_width=True):
+                triggered_question = suggested[1]
         with sq_3:
-            if st.button(SUGGESTED_QUESTIONS[2], key="genie_suggest_2", use_container_width=True):
-                triggered_question = SUGGESTED_QUESTIONS[2]
+            if st.button(suggested[2], key="genie_suggest_2", use_container_width=True):
+                triggered_question = suggested[2]
         with sq_4:
-            if st.button(SUGGESTED_QUESTIONS[3], key="genie_suggest_3", use_container_width=True):
-                triggered_question = SUGGESTED_QUESTIONS[3]
+            if st.button(suggested[3], key="genie_suggest_3", use_container_width=True):
+                triggered_question = suggested[3]
+
+        st.caption(
+            "Suggested prompts are tailored to your active persona; Genie conversations query the shared Intelligence Space according to workspace Genie Space permissions."
+        )
 
         if triggered_question is not None:
             with st.spinner("Consulting Databricks Genie..."):
@@ -1117,82 +1158,34 @@ def render_insights_and_operations(
 
 
 def main() -> None:
-    """Render the Executive Portfolio AI Studio dashboard."""
+    """Render the role-authorized Property Intelligence AI Studio dashboard."""
     apply_theme()
-    render_header(active_page="Executive Overview", active_section="Executive Overview")
+    auth_ctx = resolve_authorization()
+    active_persona = auth_ctx.active_persona
+    render_header(
+        active_page=(
+            f"{active_persona.full_title}"
+            if active_persona
+            else "Executive Overview"
+        ),
+        active_section="Executive Overview",
+        user_name=auth_ctx.identity.display_name,
+        user_role=(active_persona.full_title if active_persona else "Access Restricted"),
+        user_initials=auth_ctx.identity.initials,
+        allowed_pages=auth_ctx.allowed_pages,
+    )
+
+    if not auth_ctx.is_authorized or active_persona is None:
+        render_access_denied_panel(auth_ctx)
+        st.stop()
 
     try:
-        with st.spinner("Loading executive portfolio intelligence from Databricks Gold layer..."):
-            data = load_dashboard_data()
-
-        portfolio_df = data["portfolio_df"]
-        if portfolio_df.empty:
-            render_page_header(
-                title="Executive Portfolio Overview",
-                description="Residential property intelligence command center.",
-                domain_label="Portfolio",
-                status_text="No Records",
-                status_tone="warning",
-            )
-            render_empty_state(
-                "No Portfolio KPI Records Found",
-                f"Table {data['tables']['portfolio']} returned zero rows.",
-                tone="warning",
-            )
-            st.stop()
-
-        summary = compute_portfolio_summary(
-            portfolio_df=portfolio_df,
-            maintenance_df=data["maintenance_df"],
-            capex_totals=data["capex_totals"],
+        _render_authorized_hero_and_personas(auth_ctx)
+        render_genie_bar(
+            persona_key=active_persona.key,
+            persona_title=active_persona.full_title,
         )
-        queues = build_decision_queues(
-            market_df=data["market_df"],
-            property_df=data["property_df"],
-            maintenance_df=data["maintenance_df"],
-            portfolio_occupancy=summary["occupancy"],
-        )
-        decisions = _build_decision_items(summary=summary, queues=queues)
-
-        active_role = _render_hero_and_personas(
-            decision_count=len(decisions), summary=summary
-        )
-
-        render_genie_bar()
-
-        # YOUR METRICS header strip matching AI Studio layout
-        m_left, m_right = st.columns([1.2, 2.0])
-        with m_left:
-            st.markdown(
-                '<div style="display:flex;align-items:center;gap:6px;font-size:0.82rem;font-weight:750;'
-                'color:#172B4D;letter-spacing:0.06em;text-transform:uppercase;margin:0.55rem 0 0.45rem 0;">'
-                '<span>📊</span> <span>YOUR METRICS</span></div>',
-                unsafe_allow_html=True,
-            )
-        with m_right:
-            st.markdown(
-                f'<div style="text-align:right;font-size:0.78rem;color:#64748B;margin:0.55rem 0 0.45rem 0;">'
-                f'Mapped to {active_role} from Gold views · {summary["latest_month"]}</div>',
-                unsafe_allow_html=True,
-            )
-
-        render_kpi_row(summary["cards"][:4])
-
-        _render_decision_orchestration_center(summary=summary, queues=queues, data=data)
-
-        render_performance_section(
-            portfolio_df=portfolio_df,
-            latest_markets=queues["latest_markets"],
-        )
-
-        render_insights_and_operations(summary=summary, queues=queues, data=data)
-
-        with st.expander("View monthly portfolio data"):
-            st.dataframe(
-                portfolio_df.sort_values("month_year", ascending=False),
-                use_container_width=True,
-                hide_index=True,
-            )
+        render_persona_dashboard(auth_ctx)
 
     except Exception as exc:
         render_page_header(
@@ -1202,7 +1195,7 @@ def main() -> None:
             status_text="Connection Issue",
             status_tone="danger",
         )
-        st.error("Unable to load portfolio intelligence data from Databricks.")
+        st.error(sanitize_sql_error(exc))
         if "SQL Warehouse resource is not configured" in str(exc) or "DATABRICKS_WAREHOUSE_ID" in str(exc):
             st.info(
                 "**Running on Localhost?**\n\n"
@@ -1214,8 +1207,6 @@ def main() -> None:
                 "   - `DATABRICKS_WAREHOUSE_ID = \"...\"` (from Compute → SQL Warehouses)\n"
                 "3. Click **Refresh** in the top navigation bar."
             )
-        else:
-            st.exception(exc)
 
 
 if __name__ == "__main__":
