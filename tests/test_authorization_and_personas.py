@@ -130,6 +130,20 @@ class TestStage1AuthAndOBOAuthorization(unittest.TestCase):
         self.assertIn("sql", sanitized_scope.lower())
         self.assertIn("scope", sanitized_scope.lower())
 
+        # Simulate databricks.sql.exc.RequestError style exception with .context
+        class FakeRequestError(Exception):
+            def __init__(self, msg, context):
+                super().__init__(msg)
+                self.context = context
+
+        fake_req = FakeRequestError(
+            "Error during request to server",
+            {"http-code": 403, "error-message": "Forbidden"},
+        )
+        sanitized_req = db.sanitize_sql_error(fake_req)
+        self.assertIn("HTTP 403", sanitized_req)
+        self.assertIn("sql", sanitized_req.lower())
+
     def test_missing_headers_fails_closed(self) -> None:
         with patch.dict(os.environ, {}, clear=True):
             identity = auth.get_authenticated_user(headers={})

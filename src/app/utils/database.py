@@ -36,9 +36,29 @@ def _validate_column_identifier(column_name: str) -> str:
     return cleaned
 
 
+def _extract_exc_metadata(exc: BaseException) -> Dict[str, str]:
+    """Safely extract non-sensitive HTTP/context metadata from Databricks SQL exceptions."""
+    ctx = getattr(exc, "context", None)
+    http_code = ""
+    err_header = ""
+    if isinstance(ctx, dict):
+        if ctx.get("http-code") is not None:
+            http_code = str(ctx.get("http-code")).strip()
+        if ctx.get("error-message"):
+            err_header = str(ctx.get("error-message")).strip()
+    return {
+        "message": str(exc),
+        "http_code": http_code,
+        "error_message": err_header,
+        "combined_lower": f"{exc} {http_code} {err_header}".lower(),
+    }
+
+
 def is_permission_denied_error(exc: BaseException) -> bool:
     """Return True when an exception indicates Unity Catalog or token authorization denial."""
-    msg = str(exc).lower()
+    meta = _extract_exc_metadata(exc)
+    if meta["http_code"] in {"401", "403"}:
+        return True
     markers = (
         "permission_denied",
         "insufficient_permissions",
@@ -51,26 +71,36 @@ def is_permission_denied_error(exc: BaseException) -> bool:
         "invalid_scope",
         "invalid_token",
     )
-    return any(marker in msg for marker in markers)
+    return any(marker in meta["combined_lower"] for marker in markers)
 
 
 def sanitize_sql_error(exc: BaseException) -> str:
     """Return a user-safe error summary without exposing raw SQL statements or credentials."""
-    msg = str(exc)
-    msg_lower = msg.lower()
+    meta = _extract_exc_metadata(exc)
+    msg_lower = meta["combined_lower"]
+    http_code = meta["http_code"]
+    err_hdr = meta["error_message"]
+
     if "sql warehouse resource is not configured" in msg_lower or "databricks_warehouse_id" in msg_lower:
         return "SQL Warehouse resource is not configured for this environment."
-    if "insufficient_scope" in msg_lower or "invalid_scope" in msg_lower:
+    if "insufficient_scope" in msg_lower or "invalid_scope" in msg_lower or "scope" in msg_lower:
         return (
             "The Databricks App user token does not include the required 'sql' authorization scope. "
             "Add the 'sql' scope under Databricks App User Authorization."
+        )
+    if http_code in {"401", "403"}:
+        reason_hint = f" ({err_hdr[:140]})" if err_hdr else ""
+        return (
+            f"SQL Warehouse rejected the user OBO token (HTTP {http_code}){reason_hint}. "
+            "Verify the Databricks App 'sql' user authorization scope is enabled and your account has CAN USE access on the SQL Warehouse."
         )
     if is_permission_denied_error(exc):
         return (
             "Access to the requested Unity Catalog resource is denied or pending permission grant "
             "for your Databricks user/group."
         )
-    return f"Unable to complete Databricks SQL query ({type(exc).__name__})."
+    http_suffix = f", HTTP {http_code}" if http_code else ""
+    return f"Unable to complete Databricks SQL query ({type(exc).__name__}{http_suffix})."
 
 
 def validate_read_only_sql(sql_query: str) -> str:
