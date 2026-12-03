@@ -1,5 +1,7 @@
 """Persona-isolated OBO data loaders, shared KPI helpers, and 4 dashboard views."""
 
+from datetime import datetime, timezone
+import hashlib
 import html
 from typing import Any, Collection, Dict, List, Optional, Tuple
 
@@ -2050,6 +2052,180 @@ def _render_three_col_decision_brief(brief_cards: List[Dict[str, str]]) -> None:
             )
 
 
+APPROVAL_STATUS_META: Dict[str, Dict[str, str]] = {
+    "approved": {"label": "Approved", "tone": "success"},
+    "hold": {"label": "Hold / Review", "tone": "warning"},
+    "rejected": {"label": "Rejected", "tone": "danger"},
+}
+
+
+def _approval_store_key(auth_ctx: AuthorizationContext, persona_key: str) -> str:
+    """Return a session-state key scoped to both authenticated user and persona."""
+    raw = f"{auth_ctx.identity.user_id}|{auth_ctx.identity.email}|{persona_key}"
+    digest = hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
+    return f"_decision_approvals_{persona_key}_{digest}"
+
+
+def get_decision_approval(
+    auth_ctx: AuthorizationContext,
+    decision_id: str,
+) -> Optional[Dict[str, str]]:
+    """Return recorded sign-off state for a decision item if authorized."""
+    if (
+        not auth_ctx.is_authorized
+        or auth_ctx.active_persona is None
+        or auth_ctx.active_persona not in auth_ctx.authorized_personas
+    ):
+        return None
+    store_key = _approval_store_key(auth_ctx, auth_ctx.active_persona.key)
+    try:
+        store = st.session_state.get(store_key)
+        if isinstance(store, dict):
+            entry = store.get(decision_id)
+            return dict(entry) if isinstance(entry, dict) else None
+    except Exception:
+        return None
+    return None
+
+
+def record_decision_approval(
+    auth_ctx: AuthorizationContext,
+    decision_item: Dict[str, Any],
+    action: str,
+    note: str = "",
+) -> Optional[Dict[str, str]]:
+    """Record or clear an authorized user's decision approval in session state and audit logs."""
+    if (
+        not auth_ctx.is_authorized
+        or auth_ctx.active_persona is None
+        or auth_ctx.active_persona not in auth_ctx.authorized_personas
+    ):
+        raise PermissionError("Authorized persona context is required for decision approvals.")
+
+    persona_key = auth_ctx.active_persona.key
+    decision_id = str(decision_item.get("id") or "queue")
+    cleaned_note = (note or "").strip()[:240]
+    store_key = _approval_store_key(auth_ctx, persona_key)
+    store = st.session_state.setdefault(store_key, {})
+
+    if action == "reset":
+        store.pop(decision_id, None)
+        st.session_state.pop(f"decision_approval_note_{persona_key}_{decision_id}", None)
+        record_event(
+            category="decision_approval",
+            target=f"{persona_key}:{decision_id}",
+            status="ok",
+            duration_ms=0.0,
+            detail=f"action=reset actor={auth_ctx.identity.cache_key[:10]}",
+        )
+        return None
+
+    meta = APPROVAL_STATUS_META.get(action)
+    if meta is None:
+        raise ValueError(f"Unsupported decision approval action: {action!r}")
+
+    entry = {
+        "status": action,
+        "label": meta["label"],
+        "tone": meta["tone"],
+        "actor": auth_ctx.identity.display_name,
+        "actor_id": auth_ctx.identity.cache_key[:10],
+        "timestamp_utc": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
+        "note": cleaned_note,
+    }
+    store[decision_id] = entry
+    record_event(
+        category="decision_approval",
+        target=f"{persona_key}:{decision_id}",
+        status="ok" if action == "approved" else "warning",
+        duration_ms=0.0,
+        detail=(
+            f"action={action} actor={auth_ctx.identity.cache_key[:10]} "
+            f"has_note={bool(cleaned_note)}"
+        ),
+    )
+    return dict(entry)
+
+
+def _render_decision_approval_controls(
+    auth_ctx: AuthorizationContext,
+    active_item: Dict[str, Any],
+    fallback_idx: int,
+) -> None:
+    """Render Approve / Hold / Reject / Reset controls inside the inspection panel."""
+    persona = auth_ctx.active_persona
+    if persona is None:
+        return
+
+    item_id = str(active_item.get("id") or f"idx_{fallback_idx}")
+    existing = get_decision_approval(auth_ctx, item_id)
+    current_status = existing.get("status") if existing else None
+
+    if existing:
+        badge_html = status_badge_html(existing["label"], tone=existing["tone"])
+        meta_txt = (
+            f"Signed off by {html.escape(existing['actor'])} · "
+            f"{html.escape(existing['timestamp_utc'])}"
+        )
+    else:
+        badge_html = status_badge_html("Pending Review", tone="neutral")
+        meta_txt = "No governance sign-off recorded in this session."
+
+    st.markdown(
+        f'<div style="display:flex;align-items:center;justify-content:space-between;'
+        f'flex-wrap:wrap;gap:8px;margin:10px 0 6px 0;">'
+        f'<div style="display:flex;align-items:center;gap:8px;">'
+        f'<span style="font-size:0.78rem;font-weight:700;color:#172B4D;'
+        f'text-transform:uppercase;letter-spacing:0.04em;">Decision Approval</span>'
+        f'{badge_html}</div>'
+        f'<span style="font-size:0.74rem;color:#64748B;">{meta_txt}</span>'
+        f"</div>",
+        unsafe_allow_html=True,
+    )
+    if existing and existing.get("note"):
+        st.caption(f"Review note: {existing['note']}")
+
+    note_key = f"decision_approval_note_{persona.key}_{item_id}"
+    review_note = st.text_input(
+        "Decision review note (optional)",
+        value=existing.get("note", "") if existing else "",
+        key=note_key,
+        placeholder="Optional approval, hold, or rejection note...",
+        label_visibility="collapsed",
+    )
+
+    action_cols = st.columns([1.05, 1.15, 1.0, 0.9])
+    action_specs = [
+        ("approved", "✓ Approve", f"decision_approve_{persona.key}_{item_id}"),
+        ("hold", "⏸ Hold", f"decision_hold_{persona.key}_{item_id}"),
+        ("rejected", "✕ Reject", f"decision_reject_{persona.key}_{item_id}"),
+    ]
+    for col, (act_key, btn_label, widget_key) in zip(action_cols[:3], action_specs):
+        with col:
+            if st.button(
+                btn_label,
+                key=widget_key,
+                type="primary" if current_status == act_key else "secondary",
+                use_container_width=True,
+            ):
+                record_decision_approval(auth_ctx, active_item, act_key, note=review_note)
+                st.rerun()
+
+    with action_cols[3]:
+        if st.button(
+            "↻ Reset",
+            key=f"decision_reset_{persona.key}_{item_id}",
+            disabled=existing is None,
+            use_container_width=True,
+        ):
+            record_decision_approval(auth_ctx, active_item, "reset")
+            st.rerun()
+
+    st.caption(
+        "Approvals are scoped to your user/persona session and logged to audit telemetry; Unity Catalog Gold tables remain read-only."
+    )
+
+
 def render_decision_inspection_drawer(
     auth_ctx: AuthorizationContext,
     decision_items: Optional[List[Dict[str, Any]]],
@@ -2089,10 +2265,18 @@ def render_decision_inspection_drawer(
             )
             for idx, item in enumerate(items):
                 is_active = selected_idx == idx
+                item_id = str(item.get("id") or f"idx_{idx}")
+                item_approval = get_decision_approval(auth_ctx, item_id)
+                approval_badge = (
+                    f" {status_badge_html(item_approval['label'], tone=item_approval['tone'])}"
+                    if item_approval
+                    else ""
+                )
                 with st.container(border=True):
                     badges_html = (
                         f"{status_badge_html(str(item.get('badge_1', '')), tone='neutral')} "
                         f"{status_badge_html(str(item.get('badge_2', '')), tone=str(item.get('tone', 'info')))}"
+                        f"{approval_badge}"
                     )
                     st.markdown(
                         f'<div style="font-size:0.86rem;font-weight:700;color:#172B4D;'
@@ -2141,7 +2325,9 @@ def render_decision_inspection_drawer(
                             unsafe_allow_html=True,
                         )
 
-                st.markdown("<div style='height:8px'></div>", unsafe_allow_html=True)
+                _render_decision_approval_controls(auth_ctx, active_item, selected_idx)
+
+                st.markdown("<div style='height:6px'></div>", unsafe_allow_html=True)
                 b1, b2 = st.columns([1.2, 1.2])
                 with b1:
                     genie_prompt = str(active_item.get("genie_prompt") or "").strip()

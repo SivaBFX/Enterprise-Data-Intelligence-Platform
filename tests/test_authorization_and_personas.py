@@ -1851,5 +1851,136 @@ class TestStep5BLegacyCleanupAndOBOHardening(unittest.TestCase):
         self.assertTrue(all(t["status"] == "Degraded" and t["row_count"] == 0 for t in health_missing["tables"]))
 
 
+class TestDecisionApprovalControls(unittest.TestCase):
+    """Validate Approve / Hold / Reject / Reset workflow inside Deep Decision Inspection drawer."""
+
+    def setUp(self) -> None:
+        st_stub.session_state.clear()
+        st_stub.captured_markdown.clear()
+        st_stub.captured_links.clear()
+
+    def test_approve_hold_reject_reset_flow_and_audit_telemetry(self) -> None:
+        ctx = TestStage2PersonaViewsAndEnforcement()._ctx_for_persona("portfolio_exec", token="obo-exec-secret")
+        samples = TestStage2PersonaViewsAndEnforcement()._sample_tables()
+        items = pv.build_portfolio_exec_decisions(
+            samples["workspace.gold.gold_portfolio_kpis"],
+            samples["workspace.gold.gold_market_monthly"],
+        )
+        first_id = items[0]["id"]
+
+        # 1. Click Approve with optional review note
+        with patch.object(
+            pv.st, "text_input", return_value="Proceed with regional rent adjustment"
+        ), patch.object(
+            pv.st,
+            "button",
+            side_effect=lambda lbl, key=None, **kw: key == f"decision_approve_portfolio_exec_{first_id}",
+        ), patch.object(
+            pv.st, "rerun"
+        ) as mock_rerun, patch.object(
+            pv.st, "dataframe"
+        ), patch.object(
+            db, "run_query"
+        ) as mock_sql:
+            pv.render_decision_inspection_drawer(ctx, items)
+            mock_rerun.assert_called_once()
+            mock_sql.assert_not_called()
+
+        saved = pv.get_decision_approval(ctx, first_id)
+        self.assertIsNotNone(saved)
+        self.assertEqual(saved["status"], "approved")
+        self.assertEqual(saved["label"], "Approved")
+        self.assertEqual(saved["note"], "Proceed with regional rent adjustment")
+
+        # Re-render shows Approved badge on both queue card and approval bar
+        st_stub.captured_markdown.clear()
+        with patch.object(pv.st, "button", return_value=False), patch.object(pv.st, "dataframe"):
+            pv.render_decision_inspection_drawer(ctx, items)
+        joined_html = "\n".join(st_stub.captured_markdown)
+        self.assertGreaterEqual(joined_html.count("Approved"), 2)
+
+        # 2. Switch to Hold / Review and then Reject
+        with patch.object(pv.st, "text_input", return_value="Need ops validation"), patch.object(
+            pv.st,
+            "button",
+            side_effect=lambda lbl, key=None, **kw: key == f"decision_hold_portfolio_exec_{first_id}",
+        ), patch.object(pv.st, "rerun") as mock_rerun2, patch.object(pv.st, "dataframe"):
+            pv.render_decision_inspection_drawer(ctx, items)
+            mock_rerun2.assert_called_once()
+        self.assertEqual(pv.get_decision_approval(ctx, first_id)["status"], "hold")
+
+        with patch.object(pv.st, "text_input", return_value="Defer to Q1"), patch.object(
+            pv.st,
+            "button",
+            side_effect=lambda lbl, key=None, **kw: key == f"decision_reject_portfolio_exec_{first_id}",
+        ), patch.object(pv.st, "rerun") as mock_rerun3, patch.object(pv.st, "dataframe"):
+            pv.render_decision_inspection_drawer(ctx, items)
+            mock_rerun3.assert_called_once()
+        self.assertEqual(pv.get_decision_approval(ctx, first_id)["status"], "rejected")
+
+        # 3. Reset clears recorded decision cleanly
+        with patch.object(
+            pv.st,
+            "button",
+            side_effect=lambda lbl, key=None, **kw: key == f"decision_reset_portfolio_exec_{first_id}",
+        ), patch.object(pv.st, "rerun") as mock_rerun4, patch.object(pv.st, "dataframe"):
+            pv.render_decision_inspection_drawer(ctx, items)
+            mock_rerun4.assert_called_once()
+        self.assertIsNone(pv.get_decision_approval(ctx, first_id))
+
+        # Verify audit telemetry recorded without exposing tokens or raw email PII
+        approval_events = [
+            ev for ev in monitoring.get_recent_events() if ev["category"] == "decision_approval"
+        ]
+        self.assertEqual(len(approval_events), 4)
+        for ev in approval_events:
+            self.assertNotIn("obo-exec-secret", str(ev))
+            self.assertNotIn("@company.com", str(ev))
+
+    def test_approvals_isolated_by_user_persona_and_fail_closed(self) -> None:
+        exec_ctx_a = TestStage2PersonaViewsAndEnforcement()._ctx_for_persona("portfolio_exec", token="tok-a")
+        exec_persona = authz.PERSONA_BY_KEY["portfolio_exec"]
+        exec_ctx_b = authz.AuthorizationContext(
+            identity=auth.UserIdentity(
+                user_id="user-b",
+                email="other@company.com",
+                display_name="Other Exec",
+                initials="OE",
+                access_token="tok-b",
+                auth_source="databricks_obo",
+                is_authenticated=True,
+                cache_key="scope-b",
+            ),
+            authorized_groups=(exec_persona.group_name,),
+            authorized_personas=(exec_persona,),
+            active_persona=exec_persona,
+            allowed_pages=frozenset(exec_persona.allowed_pages),
+            allowed_tables=frozenset(exec_persona.tables),
+            allowed_agents=frozenset(exec_persona.allowed_agents),
+            resolution_method="sql_is_account_group_member",
+        )
+        mkt_ctx = TestStage2PersonaViewsAndEnforcement()._ctx_for_persona("market_ops", token="tok-a")
+
+        pv.record_decision_approval(exec_ctx_a, {"id": "mkt_attention"}, "approved", note="A approved")
+        self.assertEqual(pv.get_decision_approval(exec_ctx_a, "mkt_attention")["status"], "approved")
+        self.assertIsNone(pv.get_decision_approval(exec_ctx_b, "mkt_attention"))
+        self.assertIsNone(pv.get_decision_approval(mkt_ctx, "mkt_attention"))
+
+        # Forged persona must fail closed
+        forged_ctx = authz.AuthorizationContext(
+            identity=exec_ctx_a.identity,
+            authorized_groups=(exec_persona.group_name,),
+            authorized_personas=(exec_persona,),
+            active_persona=authz.PERSONA_BY_KEY["maintenance_capex"],
+            allowed_pages=frozenset(exec_persona.allowed_pages),
+            allowed_tables=frozenset(exec_persona.tables),
+            allowed_agents=frozenset(exec_persona.allowed_agents),
+            resolution_method="sql_is_account_group_member",
+        )
+        with self.assertRaises(PermissionError):
+            pv.record_decision_approval(forged_ctx, {"id": "maint_p90_cost"}, "approved")
+        self.assertIsNone(pv.get_decision_approval(forged_ctx, "maint_p90_cost"))
+
+
 if __name__ == "__main__":
     unittest.main()
