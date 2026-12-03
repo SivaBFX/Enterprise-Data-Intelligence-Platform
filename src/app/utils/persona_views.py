@@ -1,12 +1,12 @@
 """Persona-isolated OBO data loaders, shared KPI helpers, and 4 dashboard views."""
 
 import html
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Collection, Dict, List, Optional, Tuple
 
 import pandas as pd
 import streamlit as st
 
-from utils.authorization import AuthorizationContext, PersonaSpec
+from utils.authorization import AuthorizationContext, PERSONA_BY_KEY, PersonaSpec
 from utils.database import (
     coerce_numeric,
     get_table_freshness,
@@ -15,6 +15,8 @@ from utils.database import (
     resolve_table_name,
     sanitize_sql_error,
 )
+from utils.genie import is_genie_configured
+from utils.monitoring import record_event
 from utils.ui import (
     chart_card,
     pct_change,
@@ -27,6 +29,9 @@ from utils.ui import (
 )
 
 LOW_OCCUPANCY_THRESHOLD_PCT = 85.0
+PORTFOLIO_NOI_MARGIN_THRESHOLD_PCT = 70.0
+MAINT_SLA_DAYS_THRESHOLD = 7.0
+COST_P90_QUANTILE = 0.9
 
 PORTFOLIO_KPI_COLS = [
     "month_year",
@@ -170,21 +175,73 @@ CAPEX_NUMERIC_COLS = [
 ]
 
 
+def _validate_cache_scope_key(cache_scope_key: str) -> str:
+    """Ensure cached persona dataset keys are explicitly user/token scoped."""
+    cleaned = (cache_scope_key or "").strip()
+    if not cleaned:
+        raise ValueError("User cache_scope_key is required for persona dataset caching.")
+    return cleaned
+
+
 def _safe_load_table(
     table_name: str,
     columns: List[str],
     limit: int,
     access_token: Optional[str],
+    require_obo: bool = True,
 ) -> Dict[str, Any]:
     """Load an authorized Gold table via OBO token, capturing UC/SQL errors cleanly."""
-    try:
-        df = query_table(
-            table_name,
-            limit=limit,
-            columns=columns,
-            access_token=access_token,
+    cleaned_token = (access_token or "").strip()
+    if require_obo and not cleaned_token:
+        record_event(
+            category="authz",
+            target=str(table_name).split(".")[-1],
+            status="error",
+            duration_ms=0.0,
+            detail="missing_obo_token",
         )
-        freshness = get_table_freshness(table_name, access_token=access_token)
+        return {
+            "table_name": table_name,
+            "df": pd.DataFrame(),
+            "freshness": {"status": "unavailable", "table": table_name},
+            "error": (
+                "User OBO access token is required to query persona Gold tables. "
+                "Service Principal fallback is disabled."
+            ),
+            "permission_denied": False,
+        }
+
+    token_arg: Optional[str] = cleaned_token or None
+    try:
+        try:
+            df = query_table(
+                table_name,
+                limit=limit,
+                columns=columns,
+                access_token=token_arg,
+                require_obo=require_obo,
+            )
+        except TypeError:
+            if require_obo and not token_arg:
+                raise
+            df = query_table(
+                table_name,
+                limit=limit,
+                columns=columns,
+                access_token=token_arg,
+            )
+
+        try:
+            freshness = get_table_freshness(
+                table_name,
+                access_token=token_arg,
+                require_obo=require_obo,
+            )
+        except TypeError:
+            if require_obo and not token_arg:
+                raise
+            freshness = get_table_freshness(table_name, access_token=token_arg)
+
         return {
             "table_name": table_name,
             "df": df,
@@ -223,11 +280,16 @@ def load_portfolio_kpis_dataset(
     _access_token: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Load and normalize workspace.gold.gold_portfolio_kpis scoped to the OBO user."""
+    _validate_cache_scope_key(cache_scope_key)
     table_name = resolve_table_name(
         "PORTFOLIO_KPIS_TABLE", "workspace.gold.gold_portfolio_kpis"
     )
     res = _safe_load_table(
-        table_name, columns=PORTFOLIO_KPI_COLS, limit=1000, access_token=_access_token
+        table_name,
+        columns=PORTFOLIO_KPI_COLS,
+        limit=1000,
+        access_token=_access_token,
+        require_obo=True,
     )
     df = res["df"]
     if not df.empty:
@@ -256,11 +318,16 @@ def load_market_monthly_dataset(
     _access_token: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Load and normalize workspace.gold.gold_market_monthly scoped to the OBO user."""
+    _validate_cache_scope_key(cache_scope_key)
     table_name = resolve_table_name(
         "MARKET_MONTHLY_TABLE", "workspace.gold.gold_market_monthly"
     )
     res = _safe_load_table(
-        table_name, columns=MARKET_MONTHLY_COLS, limit=2000, access_token=_access_token
+        table_name,
+        columns=MARKET_MONTHLY_COLS,
+        limit=2000,
+        access_token=_access_token,
+        require_obo=True,
     )
     df = res["df"]
     if not df.empty:
@@ -298,11 +365,16 @@ def load_property_performance_dataset(
     _access_token: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Load and normalize workspace.gold.gold_property_performance scoped to the OBO user."""
+    _validate_cache_scope_key(cache_scope_key)
     table_name = resolve_table_name(
         "PROPERTY_PERFORMANCE_TABLE", "workspace.gold.gold_property_performance"
     )
     res = _safe_load_table(
-        table_name, columns=PROPERTY_PERF_COLS, limit=2000, access_token=_access_token
+        table_name,
+        columns=PROPERTY_PERF_COLS,
+        limit=2000,
+        access_token=_access_token,
+        require_obo=True,
     )
     df = res["df"]
     if not df.empty:
@@ -316,11 +388,16 @@ def load_property_monthly_dataset(
     _access_token: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Load and normalize workspace.gold.gold_property_monthly scoped to the OBO user."""
+    _validate_cache_scope_key(cache_scope_key)
     table_name = resolve_table_name(
         "PROPERTY_MONTHLY_TABLE", "workspace.gold.gold_property_monthly"
     )
     res = _safe_load_table(
-        table_name, columns=PROPERTY_MONTHLY_COLS, limit=10000, access_token=_access_token
+        table_name,
+        columns=PROPERTY_MONTHLY_COLS,
+        limit=10000,
+        access_token=_access_token,
+        require_obo=True,
     )
     df = res["df"]
     if not df.empty:
@@ -337,11 +414,16 @@ def load_maintenance_summary_dataset(
     _access_token: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Load and normalize workspace.gold.gold_maintenance_summary scoped to the OBO user."""
+    _validate_cache_scope_key(cache_scope_key)
     table_name = resolve_table_name(
         "MAINTENANCE_TABLE", "workspace.gold.gold_maintenance_summary"
     )
     res = _safe_load_table(
-        table_name, columns=MAINTENANCE_COLS, limit=2000, access_token=_access_token
+        table_name,
+        columns=MAINTENANCE_COLS,
+        limit=2000,
+        access_token=_access_token,
+        require_obo=True,
     )
     df = res["df"]
     if not df.empty:
@@ -357,11 +439,16 @@ def load_capex_summary_dataset(
     _access_token: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Load and normalize workspace.gold.gold_capex_summary scoped to the OBO user."""
+    _validate_cache_scope_key(cache_scope_key)
     table_name = resolve_table_name(
         "CAPEX_TABLE", "workspace.gold.gold_capex_summary"
     )
     res = _safe_load_table(
-        table_name, columns=CAPEX_COLS, limit=50000, access_token=_access_token
+        table_name,
+        columns=CAPEX_COLS,
+        limit=50000,
+        access_token=_access_token,
+        require_obo=True,
     )
     df = res["df"]
     if not df.empty:
@@ -826,6 +913,1084 @@ def compute_capex_kpis(filtered: pd.DataFrame) -> List[Dict[str, Any]]:
 
 
 # ---------------------------------------------------------------------------
+# Pure In-Memory Persona-Scoped Decision Queue Builders
+# ---------------------------------------------------------------------------
+
+def _coerce_numeric_na(df: pd.DataFrame, columns: Collection[str]) -> pd.DataFrame:
+    """Convert numeric columns without turning missing or invalid values into zero."""
+    cleaned = df.copy()
+    for col in columns:
+        if col in cleaned.columns:
+            cleaned[col] = pd.to_numeric(cleaned[col], errors="coerce")
+    return cleaned
+
+
+def _has_required_cols(
+    df: Optional[pd.DataFrame], required_cols: Collection[str]
+) -> bool:
+    """Return True when df is a non-empty DataFrame containing all required columns."""
+    return (
+        isinstance(df, pd.DataFrame)
+        and not df.empty
+        and all(col in df.columns for col in required_cols)
+    )
+
+
+def _select_supporting_cols(
+    df: pd.DataFrame, desired_cols: List[str], max_rows: int = 25
+) -> pd.DataFrame:
+    """Project only permitted, existing supporting columns and bound row count."""
+    cols = [col for col in desired_cols if col in df.columns]
+    if not cols:
+        return pd.DataFrame()
+    return df[cols].head(max_rows).reset_index(drop=True)
+
+
+def _resolve_decision_page_link(
+    persona_key: str,
+    preferred_path: str,
+    preferred_label: str,
+    allowed_pages: Optional[Collection[str]] = None,
+) -> Tuple[Optional[str], str]:
+    """Validate target drilldown path strictly against the persona's allowed_pages."""
+    persona_spec = PERSONA_BY_KEY.get(persona_key)
+    allowed = (
+        set(allowed_pages)
+        if allowed_pages is not None
+        else set(persona_spec.allowed_pages if persona_spec else ())
+    )
+    if preferred_path in allowed:
+        return preferred_path, preferred_label
+    if "pages/07_AI_Business_Assistant.py" in allowed:
+        return "pages/07_AI_Business_Assistant.py", "Open AI Assistant"
+    if "app.py" in allowed:
+        return "app.py", "Executive Overview"
+    return None, ""
+
+
+def _make_decision_item(
+    persona_key: str,
+    *,
+    item_id: str,
+    title: str,
+    short_sub: str,
+    owner: str,
+    badge_1: str,
+    badge_2: str,
+    tone: str,
+    summary: str,
+    impact: str,
+    threshold: str,
+    guardrail: str,
+    genie_prompt: str,
+    page_path: str,
+    page_label: str,
+    supporting_df: pd.DataFrame,
+    supporting_cols: List[str],
+    is_actionable: bool = True,
+    allowed_pages: Optional[Collection[str]] = None,
+) -> Dict[str, Any]:
+    """Construct a schema-complete, page-validated decision queue item."""
+    safe_path, safe_label = _resolve_decision_page_link(
+        persona_key, page_path, page_label, allowed_pages=allowed_pages
+    )
+    return {
+        "id": item_id,
+        "title": title,
+        "short_sub": short_sub,
+        "owner": owner,
+        "badge_1": badge_1,
+        "badge_2": badge_2,
+        "tone": tone,
+        "summary": summary,
+        "impact": impact,
+        "threshold": threshold,
+        "guardrail": guardrail,
+        "genie_prompt": genie_prompt,
+        "page_path": safe_path,
+        "page_label": safe_label,
+        "df": _select_supporting_cols(supporting_df, supporting_cols),
+        "is_actionable": bool(is_actionable),
+    }
+
+
+def count_actionable_decisions(
+    decision_items: Optional[List[Dict[str, Any]]],
+) -> int:
+    """Count only actionable threshold-breach decision items, excluding watchlists."""
+    return sum(1 for item in (decision_items or []) if bool(item.get("is_actionable", False)))
+
+
+def _latest_month_slice(df: pd.DataFrame, date_col: str = "month") -> pd.DataFrame:
+    """Extract the latest reporting month slice without dropping valid single-month cohorts."""
+    if not isinstance(df, pd.DataFrame) or df.empty or date_col not in df.columns:
+        return df.copy() if isinstance(df, pd.DataFrame) else pd.DataFrame()
+    parsed = pd.to_datetime(df[date_col], errors="coerce")
+    if parsed.notna().any():
+        max_dt = parsed.max()
+        return df[parsed == max_dt].copy()
+    non_null = df[date_col].dropna()
+    if non_null.empty:
+        return pd.DataFrame()
+    return df[df[date_col] == non_null.max()].copy()
+
+
+def _compute_p90_slice(
+    df: pd.DataFrame,
+    value_col: str,
+    positive_only: bool = True,
+    require_dispersion: bool = False,
+) -> Tuple[pd.DataFrame, Optional[float]]:
+    """Compute quantile(0.9) slice cleanly while ignoring null/invalid metrics."""
+    if value_col not in df.columns:
+        return pd.DataFrame(), None
+    valid_mask = df[value_col].notna()
+    if positive_only:
+        valid_mask = valid_mask & (df[value_col] > 0)
+    valid = df[valid_mask]
+    if valid.empty:
+        return pd.DataFrame(), None
+    if require_dispersion and (len(valid) < 2 or valid[value_col].nunique() < 2):
+        return pd.DataFrame(), None
+    threshold_val = float(valid[value_col].quantile(COST_P90_QUANTILE))
+    flagged = valid[valid[value_col] >= threshold_val].sort_values(
+        value_col, ascending=False
+    )
+    return flagged.copy(), threshold_val
+
+
+def _prepare_market_decision_df(market_df: pd.DataFrame) -> pd.DataFrame:
+    """Normalize gold_market_monthly numeric columns and ratios without zero-filling nulls."""
+    work = _coerce_numeric_na(
+        market_df,
+        [
+            "property_count",
+            "total_occupied_days",
+            "total_service_days",
+            "total_rental_revenue",
+            "total_noi",
+            "total_opex",
+            "net_operating_revenue",
+            "occupancy_pct",
+            "opex_ratio_pct",
+            "expense_ratio_pct",
+            "noi_margin_pct",
+        ],
+    )
+    if "occupancy_pct" not in work.columns and {
+        "total_occupied_days",
+        "total_service_days",
+    }.issubset(work.columns):
+        denom = work["total_service_days"].where(work["total_service_days"] > 0)
+        work["occupancy_pct"] = work["total_occupied_days"] / denom * 100.0
+    if "opex_ratio_pct" not in work.columns and {
+        "total_opex",
+        "total_rental_revenue",
+    }.issubset(work.columns):
+        rev_denom = work["total_rental_revenue"].where(work["total_rental_revenue"] > 0)
+        work["opex_ratio_pct"] = work["total_opex"] / rev_denom * 100.0
+    if "expense_ratio_pct" not in work.columns:
+        if {"total_opex", "net_operating_revenue"}.issubset(work.columns):
+            net_denom = work["net_operating_revenue"].where(
+                work["net_operating_revenue"] > 0
+            )
+            work["expense_ratio_pct"] = work["total_opex"] / net_denom * 100.0
+        elif "opex_ratio_pct" in work.columns:
+            work["expense_ratio_pct"] = work["opex_ratio_pct"]
+    return work
+
+
+def build_portfolio_exec_decisions(
+    portfolio_df: Optional[pd.DataFrame] = None,
+    market_df: Optional[pd.DataFrame] = None,
+    allowed_pages: Optional[Collection[str]] = None,
+) -> List[Dict[str, Any]]:
+    """Build Portfolio Executive decision queues strictly from gold_portfolio_kpis and gold_market_monthly."""
+    items: List[Dict[str, Any]] = []
+    persona_key = "portfolio_exec"
+
+    port_work = pd.DataFrame()
+    portfolio_occ: Optional[float] = None
+    if _has_required_cols(
+        portfolio_df, ["month_year", "total_rental_revenue", "total_noi"]
+    ):
+        port_work = sort_portfolio_months(portfolio_df)
+        port_work = _coerce_numeric_na(
+            port_work,
+            [
+                "total_properties",
+                "total_occupied_days",
+                "total_service_days",
+                "total_rental_revenue",
+                "total_noi",
+                "occupancy_pct",
+                "noi_margin_pct",
+            ],
+        )
+        if "occupancy_pct" not in port_work.columns and {
+            "total_occupied_days",
+            "total_service_days",
+        }.issubset(port_work.columns):
+            svc_denom = port_work["total_service_days"].where(
+                port_work["total_service_days"] > 0
+            )
+            port_work["occupancy_pct"] = (
+                port_work["total_occupied_days"] / svc_denom * 100.0
+            )
+        if "noi_margin_pct" not in port_work.columns:
+            rev_denom = port_work["total_rental_revenue"].where(
+                port_work["total_rental_revenue"] > 0
+            )
+            port_work["noi_margin_pct"] = port_work["total_noi"] / rev_denom * 100.0
+        valid_occ = port_work["occupancy_pct"].dropna() if "occupancy_pct" in port_work.columns else pd.Series(dtype=float)
+        if not valid_occ.empty:
+            portfolio_occ = float(valid_occ.iloc[-1])
+
+    latest_markets = pd.DataFrame()
+    if _has_required_cols(market_df, ["market_name", "total_noi"]):
+        mkt_work = _prepare_market_decision_df(market_df)
+        latest_markets = _latest_month_slice(mkt_work, "month")
+
+    # 1. Market Risk & Target Dispersion (gold_market_monthly)
+    if not latest_markets.empty:
+        occ_target = portfolio_occ
+        if occ_target is None and "occupancy_pct" in latest_markets.columns:
+            occ_mean = latest_markets["occupancy_pct"].mean(skipna=True)
+            occ_target = float(occ_mean) if pd.notna(occ_mean) else None
+        avg_exp = (
+            float(latest_markets["expense_ratio_pct"].mean(skipna=True))
+            if "expense_ratio_pct" in latest_markets.columns
+            and latest_markets["expense_ratio_pct"].notna().any()
+            else None
+        )
+
+        reasons_list: List[str] = []
+        for _, row in latest_markets.iterrows():
+            row_reasons = []
+            occ_val = row.get("occupancy_pct")
+            exp_val = row.get("expense_ratio_pct")
+            noi_val = row.get("total_noi")
+            if occ_target is not None and pd.notna(occ_val) and float(occ_val) < occ_target:
+                row_reasons.append("Below portfolio occupancy")
+            if avg_exp is not None and pd.notna(exp_val) and float(exp_val) > avg_exp:
+                row_reasons.append("Above avg expense ratio")
+            if pd.notna(noi_val) and float(noi_val) <= 0:
+                row_reasons.append("Non-positive NOI")
+            reasons_list.append(", ".join(row_reasons))
+
+        flagged_mkts = latest_markets.copy()
+        flagged_mkts["attention_driver"] = reasons_list
+        att_mkts = flagged_mkts[flagged_mkts["attention_driver"] != ""].sort_values(
+            "total_noi", ascending=True
+        )
+        if not att_mkts.empty:
+            names = ", ".join(att_mkts["market_name"].astype(str).tolist())
+            has_neg_noi = bool(att_mkts["total_noi"].dropna().le(0).any())
+            prop_impact = (
+                f"{int(att_mkts['property_count'].dropna().sum()):,} market properties"
+                if "property_count" in att_mkts.columns and att_mkts["property_count"].notna().any()
+                else f"{len(att_mkts)} markets flagged"
+            )
+            occ_txt = f"{occ_target:.2f}%" if occ_target is not None else "cohort avg"
+            items.append(
+                _make_decision_item(
+                    persona_key,
+                    item_id="mkt_attention",
+                    title=f"Review {len(att_mkts)} markets trailing portfolio targets",
+                    short_sub=names,
+                    owner="Portfolio Exec · Regional Strategy",
+                    badge_1="Gold Triggered",
+                    badge_2="Margin & Occupancy" if has_neg_noi else "Market Risk",
+                    tone="danger" if has_neg_noi else "warning",
+                    summary=(
+                        f"{names} trailed portfolio occupancy ({occ_txt}), exceeded cohort expense ratio, "
+                        "or posted non-positive NOI."
+                    ),
+                    impact=prop_impact,
+                    threshold=f"< {occ_txt} occ / > avg OpEx / NOI <= $0",
+                    guardrail="Rebalance market pricing & operating cost budgets",
+                    genie_prompt="Which markets are contributing the highest NOI and what are the biggest portfolio risks?",
+                    page_path="pages/03_Market_Intelligence.py",
+                    page_label="Open Market Intelligence",
+                    supporting_df=att_mkts,
+                    supporting_cols=[
+                        "market_name",
+                        "region",
+                        "property_count",
+                        "occupancy_pct",
+                        "total_rental_revenue",
+                        "total_noi",
+                        "expense_ratio_pct",
+                        "attention_driver",
+                    ],
+                    allowed_pages=allowed_pages,
+                )
+            )
+
+    # 2. Portfolio NOI Margin / MoM Variance (gold_portfolio_kpis)
+    if not port_work.empty:
+        valid_port = port_work[
+            port_work["total_rental_revenue"].notna() & port_work["total_noi"].notna()
+        ]
+        if not valid_port.empty:
+            latest = valid_port.iloc[-1]
+            prev = valid_port.iloc[-2] if len(valid_port) >= 2 else None
+            latest_rev = float(latest["total_rental_revenue"])
+            latest_noi = float(latest["total_noi"])
+            noi_margin = latest.get("noi_margin_pct")
+            noi_delta = (
+                pct_change(latest_noi, float(prev["total_noi"]))
+                if prev is not None and pd.notna(prev["total_noi"])
+                else None
+            )
+            low_margin = (
+                pd.notna(noi_margin) and float(noi_margin) < PORTFOLIO_NOI_MARGIN_THRESHOLD_PCT
+            )
+            declining_noi = noi_delta is not None and noi_delta < 0
+            non_pos_noi = latest_noi <= 0
+            margin_str = f"{float(noi_margin):.1f}%" if pd.notna(noi_margin) else "N/A"
+            delta_str = f"{noi_delta:+.1f}% MoM" if noi_delta is not None else "Latest month"
+
+            triggered = non_pos_noi or low_margin or declining_noi
+            items.append(
+                _make_decision_item(
+                    persona_key,
+                    item_id="port_margin_watch",
+                    title=(
+                        f"Address portfolio NOI margin compression ({margin_str})"
+                        if triggered
+                        else f"Monitor portfolio NOI margin trajectory ({margin_str})"
+                    ),
+                    short_sub=f"{latest['month_year']} · {delta_str}",
+                    owner="Portfolio Exec · Finance",
+                    badge_1="Gold Triggered" if triggered else "Watchlist",
+                    badge_2="Margin Action" if triggered else "Within Policy",
+                    tone="danger" if non_pos_noi else ("warning" if triggered else "info"),
+                    summary=(
+                        f"Portfolio NOI was ${latest_noi:,.0f} on ${latest_rev:,.0f} revenue "
+                        f"({margin_str} margin, {delta_str})."
+                    ),
+                    impact=f"${latest_noi:,.0f} latest NOI",
+                    threshold=f"Margin >= {PORTFOLIO_NOI_MARGIN_THRESHOLD_PCT:.0f}% & NOI MoM >= 0%",
+                    guardrail="Audit portfolio revenue growth vs. OpEx escalation",
+                    genie_prompt="12-month revenue & NOI trend?",
+                    page_path="pages/06_Performance_Analytics.py",
+                    page_label="Open Performance Analytics",
+                    supporting_df=valid_port.tail(12).iloc[::-1],
+                    supporting_cols=[
+                        "month_year",
+                        "total_properties",
+                        "occupancy_pct",
+                        "total_rental_revenue",
+                        "total_noi",
+                        "noi_margin_pct",
+                    ],
+                    is_actionable=bool(triggered),
+                    allowed_pages=allowed_pages,
+                )
+            )
+
+    # 3. High OpEx Ratio Markets (gold_market_monthly)
+    if (
+        not latest_markets.empty
+        and "expense_ratio_pct" in latest_markets.columns
+        and latest_markets["expense_ratio_pct"].notna().any()
+    ):
+        valid_exp = latest_markets[latest_markets["expense_ratio_pct"].notna()].copy()
+        avg_exp_ratio = float(valid_exp["expense_ratio_pct"].mean())
+        if valid_exp["expense_ratio_pct"].nunique() > 1:
+            high_opex_mkts = valid_exp[
+                valid_exp["expense_ratio_pct"] > avg_exp_ratio
+            ].sort_values("expense_ratio_pct", ascending=False)
+            if not high_opex_mkts.empty:
+                lead = high_opex_mkts.iloc[0]
+                opex_sum = (
+                    float(high_opex_mkts["total_opex"].dropna().sum())
+                    if "total_opex" in high_opex_mkts.columns
+                    and high_opex_mkts["total_opex"].notna().any()
+                    else 0.0
+                )
+                items.append(
+                    _make_decision_item(
+                        persona_key,
+                        item_id="mkt_opex_pressure",
+                        title=f"Contain OpEx ratio across {len(high_opex_mkts)} above-average markets",
+                        short_sub=f"Highest: {lead['market_name']} ({float(lead['expense_ratio_pct']):.1f}%)",
+                        owner="Portfolio Exec · Cost Governance",
+                        badge_1="Gold Triggered",
+                        badge_2="OpEx Pressure",
+                        tone="warning",
+                        summary=(
+                            f"{len(high_opex_mkts)} markets exceeded the {avg_exp_ratio:.1f}% cohort average expense ratio, "
+                            f"led by {lead['market_name']} at {float(lead['expense_ratio_pct']):.1f}%."
+                        ),
+                        impact=f"${opex_sum:,.0f} flagged OpEx" if opex_sum > 0 else f"{len(high_opex_mkts)} high-OpEx markets",
+                        threshold=f"> {avg_exp_ratio:.1f}% cohort avg OpEx ratio",
+                        guardrail="Review controllable property tax, insurance & OpEx drivers",
+                        genie_prompt="Compare NOI and operating expense ratio across markets.",
+                        page_path="pages/03_Market_Intelligence.py",
+                        page_label="Inspect Market Costs",
+                        supporting_df=high_opex_mkts,
+                        supporting_cols=[
+                            "market_name",
+                            "region",
+                            "property_count",
+                            "total_rental_revenue",
+                            "total_opex",
+                            "total_noi",
+                            "expense_ratio_pct",
+                        ],
+                        allowed_pages=allowed_pages,
+                    )
+                )
+
+    return items
+
+
+def build_market_ops_decisions(
+    market_df: Optional[pd.DataFrame] = None,
+    property_monthly_df: Optional[pd.DataFrame] = None,
+    period_label: Optional[str] = None,
+    scope_label: Optional[str] = None,
+    allowed_pages: Optional[Collection[str]] = None,
+) -> List[Dict[str, Any]]:
+    """Build Market Operations decision queues strictly from gold_market_monthly and gold_property_monthly."""
+    items: List[Dict[str, Any]] = []
+    persona_key = "market_ops"
+    scope_desc = scope_label or "selected markets"
+    period_desc = period_label or "latest reporting month"
+
+    # 1. Underperforming Markets (gold_market_monthly)
+    if _has_required_cols(market_df, ["market_name", "total_noi"]):
+        mkt_work = _prepare_market_decision_df(market_df)
+        mkt_slice = _latest_month_slice(mkt_work, "month")
+        valid_occ = mkt_slice["occupancy_pct"].dropna() if "occupancy_pct" in mkt_slice.columns else pd.Series(dtype=float)
+        valid_opex = mkt_slice["opex_ratio_pct"].dropna() if "opex_ratio_pct" in mkt_slice.columns else pd.Series(dtype=float)
+        avg_occ = float(valid_occ.mean()) if not valid_occ.empty else None
+        avg_opex = float(valid_opex.mean()) if not valid_opex.empty else None
+
+        mask = pd.Series(False, index=mkt_slice.index)
+        if avg_occ is not None and mkt_slice["occupancy_pct"].notna().any():
+            if len(valid_occ) > 1 and valid_occ.nunique() > 1:
+                mask = mask | (mkt_slice["occupancy_pct"] < avg_occ)
+            mask = mask | (mkt_slice["occupancy_pct"] < LOW_OCCUPANCY_THRESHOLD_PCT)
+        if avg_opex is not None and len(valid_opex) > 1 and valid_opex.nunique() > 1:
+            mask = mask | (mkt_slice["opex_ratio_pct"] > avg_opex)
+        mask = mask | (mkt_slice["total_noi"].notna() & (mkt_slice["total_noi"] <= 0))
+
+        under_mkts = mkt_slice[mask].sort_values("total_noi", ascending=True)
+        if not under_mkts.empty:
+            names = ", ".join(under_mkts["market_name"].astype(str).tolist())
+            prop_sum = (
+                int(under_mkts["property_count"].dropna().sum())
+                if "property_count" in under_mkts.columns and under_mkts["property_count"].notna().any()
+                else 0
+            )
+            occ_ref = f"{avg_occ:.2f}%" if avg_occ is not None else f"{LOW_OCCUPANCY_THRESHOLD_PCT:.0f}%"
+            items.append(
+                _make_decision_item(
+                    persona_key,
+                    item_id="mkt_ops_underperform",
+                    title=f"Stabilize {len(under_mkts)} underperforming market(s) in {period_desc}",
+                    short_sub=names,
+                    owner="Market Ops · Regional Leads",
+                    badge_1="Gold Triggered",
+                    badge_2="Market Benchmark",
+                    tone="warning",
+                    summary=(
+                        f"{names} trailed regional benchmarks (avg occupancy {occ_ref}) or exceeded "
+                        f"cohort OpEx ratio in {period_desc}."
+                    ),
+                    impact=f"{prop_sum:,} market properties" if prop_sum > 0 else f"{len(under_mkts)} markets",
+                    threshold=f"< {occ_ref} occ / > avg OpEx / < 85%",
+                    guardrail="Deploy targeted leasing push & regional OpEx review",
+                    genie_prompt="Which market needs operational attention and why?",
+                    page_path="pages/03_Market_Intelligence.py",
+                    page_label="Open Market Intelligence",
+                    supporting_df=under_mkts,
+                    supporting_cols=[
+                        "market_name",
+                        "region",
+                        "property_count",
+                        "occupancy_pct",
+                        "total_rental_revenue",
+                        "total_opex",
+                        "total_noi",
+                        "opex_ratio_pct",
+                    ],
+                    allowed_pages=allowed_pages,
+                )
+            )
+
+    # Prepare gold_property_monthly slice (if authorized/available)
+    pm_slice = pd.DataFrame()
+    if _has_required_cols(property_monthly_df, ["property_id", "market_name"]):
+        pm_work = _coerce_numeric_na(
+            property_monthly_df,
+            [
+                "occupancy_rate_pct",
+                "operating_expense_ratio_pct",
+                "rental_revenue",
+                "total_opex",
+                "noi",
+                "noi_margin_pct",
+            ],
+        )
+        pm_slice = _latest_month_slice(pm_work, "month")
+        if "operating_expense_ratio_pct" not in pm_slice.columns and {
+            "total_opex",
+            "rental_revenue",
+        }.issubset(pm_slice.columns):
+            rev_denom = pm_slice["rental_revenue"].where(pm_slice["rental_revenue"] > 0)
+            pm_slice["operating_expense_ratio_pct"] = pm_slice["total_opex"] / rev_denom * 100.0
+
+    # 2. Properties Dragging Market Performance (gold_property_monthly)
+    if not pm_slice.empty:
+        drag_mask = pd.Series(False, index=pm_slice.index)
+        if "occupancy_rate_pct" in pm_slice.columns:
+            drag_mask = drag_mask | (
+                pm_slice["occupancy_rate_pct"].notna()
+                & (pm_slice["occupancy_rate_pct"] < LOW_OCCUPANCY_THRESHOLD_PCT)
+            )
+        if "noi" in pm_slice.columns:
+            drag_mask = drag_mask | (pm_slice["noi"].notna() & (pm_slice["noi"] <= 0))
+
+        sort_cols = [c for c in ("occupancy_rate_pct", "noi") if c in pm_slice.columns]
+        under_props = (
+            pm_slice[drag_mask].sort_values(sort_cols, ascending=True)
+            if sort_cols
+            else pm_slice[drag_mask]
+        )
+        if not under_props.empty:
+            top_drag = under_props.iloc[0]
+            noi_sum = (
+                float(under_props["noi"].dropna().sum())
+                if "noi" in under_props.columns and under_props["noi"].notna().any()
+                else 0.0
+            )
+            items.append(
+                _make_decision_item(
+                    persona_key,
+                    item_id="mkt_prop_drag",
+                    title=f"Remediate {len(under_props)} properties dragging {scope_desc}",
+                    short_sub=f"Lowest: {top_drag['property_id']} ({top_drag['market_name']})",
+                    owner="Market Ops · Field Leasing",
+                    badge_1="Gold Triggered",
+                    badge_2="Vacancy / NOI Drag",
+                    tone="warning",
+                    summary=(
+                        f"{len(under_props)} monthly property records in {scope_desc} posted occupancy below "
+                        f"{LOW_OCCUPANCY_THRESHOLD_PCT:.0f}% or NOI <= $0."
+                    ),
+                    impact=f"${noi_sum:,.0f} combined monthly NOI",
+                    threshold=f"< {LOW_OCCUPANCY_THRESHOLD_PCT:.0f}% occ or NOI <= $0",
+                    guardrail="Prioritize local leasing velocity and turn-time acceleration",
+                    genie_prompt="Which market has the lowest occupancy and which properties are dragging it down?",
+                    page_path="pages/03_Market_Intelligence.py",
+                    page_label="Inspect Market Scorecard",
+                    supporting_df=under_props,
+                    supporting_cols=[
+                        "property_id",
+                        "market_name",
+                        "property_type",
+                        "month_year",
+                        "occupancy_rate_pct",
+                        "rental_revenue",
+                        "total_opex",
+                        "noi",
+                    ],
+                    allowed_pages=allowed_pages,
+                )
+            )
+
+        # 3. Top-Decile OpEx Dispersion (gold_property_monthly)
+        p90_props, p90_opex = _compute_p90_slice(
+            pm_slice,
+            "operating_expense_ratio_pct",
+            positive_only=True,
+            require_dispersion=True,
+        )
+        if not p90_props.empty and p90_opex is not None:
+            top_opex = p90_props.iloc[0]
+            total_opex_sum = (
+                float(p90_props["total_opex"].dropna().sum())
+                if "total_opex" in p90_props.columns and p90_props["total_opex"].notna().any()
+                else 0.0
+            )
+            items.append(
+                _make_decision_item(
+                    persona_key,
+                    item_id="mkt_prop_opex_p90",
+                    title=f"Audit {len(p90_props)} top-decile OpEx ratio assets in {scope_desc}",
+                    short_sub=f"Peak: {top_opex['property_id']} ({float(top_opex['operating_expense_ratio_pct']):.1f}%)",
+                    owner="Market Ops · Cost Controls",
+                    badge_1="Gold Triggered",
+                    badge_2="P90 OpEx Outlier",
+                    tone="info",
+                    summary=(
+                        f"Top-decile properties (>= {p90_opex:.1f}% OpEx ratio) accounted for "
+                        f"${total_opex_sum:,.0f} in monthly operating expenses."
+                    ),
+                    impact=f"${total_opex_sum:,.0f} monthly OpEx",
+                    threshold=f">= {p90_opex:.1f}% OpEx ratio (P90)",
+                    guardrail="Inspect utility, turn, and vendor cost spikes",
+                    genie_prompt="Compare OpEx ratios across markets and flag outlier properties.",
+                    page_path="pages/03_Market_Intelligence.py",
+                    page_label="Review Market OpEx",
+                    supporting_df=p90_props,
+                    supporting_cols=[
+                        "property_id",
+                        "market_name",
+                        "month_year",
+                        "operating_expense_ratio_pct",
+                        "total_opex",
+                        "rental_revenue",
+                        "noi",
+                    ],
+                    allowed_pages=allowed_pages,
+                )
+            )
+
+    return items
+
+
+def build_asset_manager_decisions(
+    property_perf_df: Optional[pd.DataFrame] = None,
+    property_monthly_df: Optional[pd.DataFrame] = None,
+    allowed_pages: Optional[Collection[str]] = None,
+) -> List[Dict[str, Any]]:
+    """Build Asset Manager decision queues strictly from gold_property_performance and gold_property_monthly."""
+    items: List[Dict[str, Any]] = []
+    persona_key = "asset_manager"
+
+    perf_work = pd.DataFrame()
+    if _has_required_cols(property_perf_df, ["property_id", "market_name"]):
+        perf_work = _coerce_numeric_na(
+            property_perf_df,
+            [
+                "overall_occupancy_pct",
+                "total_rental_revenue",
+                "total_noi",
+                "avg_monthly_noi",
+                "operating_expense_ratio_pct",
+            ],
+        )
+
+    # 1. Low-Occupancy Assets (gold_property_performance)
+    if not perf_work.empty and "overall_occupancy_pct" in perf_work.columns:
+        low_occ = perf_work[
+            perf_work["overall_occupancy_pct"].notna()
+            & (perf_work["overall_occupancy_pct"] < LOW_OCCUPANCY_THRESHOLD_PCT)
+        ].sort_values("overall_occupancy_pct", ascending=True)
+        if not low_occ.empty:
+            lead = low_occ.iloc[0]
+            mkt_mode = low_occ["market_name"].dropna().mode()
+            top_mkt = str(mkt_mode.iloc[0]) if not mkt_mode.empty else "multiple markets"
+            items.append(
+                _make_decision_item(
+                    persona_key,
+                    item_id="asset_low_occ",
+                    title=f"Review {len(low_occ)} properties below {LOW_OCCUPANCY_THRESHOLD_PCT:.0f}% occupancy",
+                    short_sub=f"Highest concentration in {top_mkt}",
+                    owner="Asset Manager · Leasing Ops",
+                    badge_1="Gold Triggered",
+                    badge_2="Needs Review",
+                    tone="warning",
+                    summary=(
+                        f"{len(low_occ)} residential properties are operating below the {LOW_OCCUPANCY_THRESHOLD_PCT:.0f}% "
+                        f"occupancy threshold, led by {lead['property_id']} "
+                        f"({float(lead['overall_occupancy_pct']):.1f}% in {lead['market_name']})."
+                    ),
+                    impact=f"{len(low_occ)} assets impacted",
+                    threshold=f"< {LOW_OCCUPANCY_THRESHOLD_PCT:.0f}% occupancy",
+                    guardrail="Prioritize rent concessions & renewal outreach",
+                    genie_prompt="Which properties have the lowest occupancy?",
+                    page_path="pages/02_Property_Intelligence.py",
+                    page_label="Inspect in Properties",
+                    supporting_df=low_occ,
+                    supporting_cols=[
+                        "property_id",
+                        "market_name",
+                        "property_type",
+                        "overall_occupancy_pct",
+                        "total_noi",
+                    ],
+                    allowed_pages=allowed_pages,
+                )
+            )
+
+    # 2. Non-Positive / Bottom-10 NOI Assets (gold_property_performance)
+    if not perf_work.empty and "total_noi" in perf_work.columns:
+        valid_noi = perf_work[perf_work["total_noi"].notna()].sort_values(
+            "total_noi", ascending=True
+        )
+        if not valid_noi.empty:
+            neg_noi = valid_noi[valid_noi["total_noi"] <= 0]
+            is_neg = not neg_noi.empty
+            low_noi = neg_noi if is_neg else valid_noi.nsmallest(10, "total_noi")
+            lead = low_noi.iloc[0]
+            items.append(
+                _make_decision_item(
+                    persona_key,
+                    item_id="asset_low_noi",
+                    title=(
+                        f"Audit {len(low_noi)} properties with non-positive NOI"
+                        if is_neg
+                        else "Review bottom-10 lowest-NOI properties"
+                    ),
+                    short_sub=f"Lowest asset: {lead['property_id']} (${float(lead['total_noi']):,.0f})",
+                    owner="Asset Manager · Financial Control",
+                    badge_1="Gold Triggered" if is_neg else "Watchlist",
+                    badge_2="Margin Action" if is_neg else "Within Policy",
+                    tone="danger" if is_neg else "info",
+                    summary=(
+                        f"{len(low_noi)} properties generated cumulative NOI <= $0 and require immediate OpEx/rent action."
+                        if is_neg
+                        else f"All evaluated properties have positive cumulative NOI; tracking bottom {len(low_noi)} starting at ${float(lead['total_noi']):,.0f}."
+                    ),
+                    impact=f"${float(low_noi['total_noi'].sum()):,.0f} combined NOI",
+                    threshold="NOI <= $0" if is_neg else "Bottom 10 NOI",
+                    guardrail="Expense & rent-roll variance audit",
+                    genie_prompt="Low occupancy or negative NOI?",
+                    page_path="pages/02_Property_Intelligence.py",
+                    page_label="Open Property Watchlist",
+                    supporting_df=low_noi,
+                    supporting_cols=[
+                        "property_id",
+                        "market_name",
+                        "overall_occupancy_pct",
+                        "total_rental_revenue",
+                        "total_noi",
+                        "operating_expense_ratio_pct",
+                    ],
+                    is_actionable=bool(is_neg),
+                    allowed_pages=allowed_pages,
+                )
+            )
+
+    # 3. Latest-Month Asset Margin / Vacancy Watch (gold_property_monthly)
+    if _has_required_cols(property_monthly_df, ["property_id", "market_name"]):
+        pm_work = _coerce_numeric_na(
+            property_monthly_df,
+            [
+                "monthly_rent",
+                "rental_revenue",
+                "total_opex",
+                "noi",
+                "occupancy_rate_pct",
+                "noi_margin_pct",
+            ],
+        )
+        pm_latest = _latest_month_slice(pm_work, "month")
+        if not perf_work.empty:
+            allowed_ids = set(perf_work["property_id"].astype(str).tolist())
+            pm_latest = pm_latest[
+                pm_latest["property_id"].astype(str).isin(allowed_ids)
+            ].copy()
+
+        if not pm_latest.empty:
+            if "noi_margin_pct" not in pm_latest.columns and {
+                "noi",
+                "rental_revenue",
+            }.issubset(pm_latest.columns):
+                rev_denom = pm_latest["rental_revenue"].where(pm_latest["rental_revenue"] > 0)
+                pm_latest["noi_margin_pct"] = pm_latest["noi"] / rev_denom * 100.0
+
+            pm_mask = pd.Series(False, index=pm_latest.index)
+            if "occupancy_rate_pct" in pm_latest.columns:
+                pm_mask = pm_mask | (
+                    pm_latest["occupancy_rate_pct"].notna()
+                    & (pm_latest["occupancy_rate_pct"] < LOW_OCCUPANCY_THRESHOLD_PCT)
+                )
+            if "noi" in pm_latest.columns:
+                pm_mask = pm_mask | (pm_latest["noi"].notna() & (pm_latest["noi"] <= 0))
+            if (
+                "noi_margin_pct" in pm_latest.columns
+                and pm_latest["noi_margin_pct"].notna().any()
+                and pm_latest["noi_margin_pct"].nunique() > 1
+            ):
+                med_margin = float(pm_latest["noi_margin_pct"].median(skipna=True))
+                pm_mask = pm_mask | (
+                    pm_latest["noi_margin_pct"].notna()
+                    & (pm_latest["noi_margin_pct"] < med_margin)
+                )
+
+            sort_cols = [c for c in ("noi", "occupancy_rate_pct") if c in pm_latest.columns]
+            flagged_pm = (
+                pm_latest[pm_mask].sort_values(sort_cols, ascending=True)
+                if sort_cols
+                else pm_latest[pm_mask]
+            )
+            if not flagged_pm.empty:
+                period_str = (
+                    str(flagged_pm["month_year"].dropna().iloc[0])
+                    if "month_year" in flagged_pm.columns and flagged_pm["month_year"].notna().any()
+                    else "latest month"
+                )
+                lead_pm = flagged_pm.iloc[0]
+                pm_noi_sum = (
+                    float(flagged_pm["noi"].dropna().sum())
+                    if "noi" in flagged_pm.columns and flagged_pm["noi"].notna().any()
+                    else 0.0
+                )
+                items.append(
+                    _make_decision_item(
+                        persona_key,
+                        item_id="asset_monthly_var",
+                        title=f"Inspect {len(flagged_pm)} assets with monthly margin/vacancy variance",
+                        short_sub=f"{period_str} · Watch {lead_pm['property_id']}",
+                        owner="Asset Manager · Monthly P&L",
+                        badge_1="Gold Triggered",
+                        badge_2="Monthly Variance",
+                        tone="info",
+                        summary=(
+                            f"{len(flagged_pm)} assets in {period_str} recorded occupancy < {LOW_OCCUPANCY_THRESHOLD_PCT:.0f}%, "
+                            "non-positive monthly NOI, or below-median NOI margin."
+                        ),
+                        impact=f"${pm_noi_sum:,.0f} cohort monthly NOI",
+                        threshold="< 85% occ, NOI <= $0, or < median margin",
+                        guardrail="Review scheduled rent vs. realized revenue & OpEx",
+                        genie_prompt="Which assets have declining monthly NOI and rent variance?",
+                        page_path="pages/02_Property_Intelligence.py",
+                        page_label="Open Unit Economics",
+                        supporting_df=flagged_pm,
+                        supporting_cols=[
+                            "property_id",
+                            "market_name",
+                            "month_year",
+                            "monthly_rent",
+                            "rental_revenue",
+                            "total_opex",
+                            "noi",
+                            "occupancy_rate_pct",
+                            "noi_margin_pct",
+                        ],
+                        allowed_pages=allowed_pages,
+                    )
+                )
+
+    return items
+
+
+def build_maint_capex_decisions(
+    maint_df: Optional[pd.DataFrame] = None,
+    capex_df: Optional[pd.DataFrame] = None,
+    allowed_pages: Optional[Collection[str]] = None,
+) -> List[Dict[str, Any]]:
+    """Build Maintenance & CapEx decision queues strictly from gold_maintenance_summary and gold_capex_summary.
+
+    CapEx amounts remain strictly separate from OpEx and NOI metrics.
+    """
+    items: List[Dict[str, Any]] = []
+    persona_key = "maintenance_capex"
+
+    maint_work = pd.DataFrame()
+    if _has_required_cols(maint_df, ["property_id", "market_name"]):
+        maint_work = _coerce_numeric_na(
+            maint_df,
+            [
+                "total_work_orders",
+                "total_maintenance_cost",
+                "avg_work_order_cost",
+                "avg_completion_days",
+                "open_work_orders",
+                "in_progress_work_orders",
+                "completed_work_orders",
+            ],
+        )
+        if {
+            "open_work_orders",
+            "in_progress_work_orders",
+        }.issubset(maint_work.columns):
+            both_valid = (
+                maint_work["open_work_orders"].notna()
+                & maint_work["in_progress_work_orders"].notna()
+            )
+            maint_work["active_backlog"] = pd.NA
+            maint_work.loc[both_valid, "active_backlog"] = (
+                maint_work.loc[both_valid, "open_work_orders"]
+                + maint_work.loc[both_valid, "in_progress_work_orders"]
+            )
+            maint_work["active_backlog"] = pd.to_numeric(
+                maint_work["active_backlog"], errors="coerce"
+            )
+
+    # 1. Top-Decile Maintenance Cost (gold_maintenance_summary)
+    if not maint_work.empty and "total_maintenance_cost" in maint_work.columns:
+        high_maint, maint_p90 = _compute_p90_slice(
+            maint_work, "total_maintenance_cost", positive_only=True
+        )
+        if not high_maint.empty and maint_p90 is not None:
+            top_prop = high_maint.iloc[0]
+            backlog_sum = (
+                int(high_maint["active_backlog"].dropna().sum())
+                if "active_backlog" in high_maint.columns
+                and high_maint["active_backlog"].notna().any()
+                else 0
+            )
+            items.append(
+                _make_decision_item(
+                    persona_key,
+                    item_id="maint_p90_cost",
+                    title=f"Triage {len(high_maint)} top-decile maintenance cost properties",
+                    short_sub=f"{backlog_sum:,} active WOs · Lead: {top_prop['property_id']}",
+                    owner="Maint & CapEx · Field Ops",
+                    badge_1="Gold Triggered",
+                    badge_2="Cost Concentration",
+                    tone="warning",
+                    summary=(
+                        f"Top-decile properties (>= ${maint_p90:,.0f}) account for "
+                        f"${float(high_maint['total_maintenance_cost'].sum()):,.0f} in repair spend, led by "
+                        f"{top_prop['property_id']} (${float(top_prop['total_maintenance_cost']):,.0f})."
+                    ),
+                    impact=f"${float(high_maint['total_maintenance_cost'].sum()):,.0f} maint spend",
+                    threshold=f">= ${maint_p90:,.0f} (P90)",
+                    guardrail="Evaluate preventive CapEx replacement vs. repeat repairs",
+                    genie_prompt="Which properties have the highest maintenance costs and open work orders?",
+                    page_path="pages/04_Maintenance_Intelligence.py",
+                    page_label="Open Maintenance Queue",
+                    supporting_df=high_maint,
+                    supporting_cols=[
+                        "property_id",
+                        "market_name",
+                        "total_maintenance_cost",
+                        "open_work_orders",
+                        "in_progress_work_orders",
+                        "avg_completion_days",
+                    ],
+                    allowed_pages=allowed_pages,
+                )
+            )
+
+    # 2. Active Work-Order Backlog & SLA Breach (gold_maintenance_summary)
+    if not maint_work.empty:
+        backlog_mask = pd.Series(False, index=maint_work.index)
+        if "active_backlog" in maint_work.columns:
+            backlog_mask = backlog_mask | (
+                maint_work["active_backlog"].notna() & (maint_work["active_backlog"] > 0)
+            )
+        if "avg_completion_days" in maint_work.columns:
+            backlog_mask = backlog_mask | (
+                maint_work["avg_completion_days"].notna()
+                & (maint_work["avg_completion_days"] > MAINT_SLA_DAYS_THRESHOLD)
+            )
+
+        sort_cols = [
+            c
+            for c in ("active_backlog", "avg_completion_days")
+            if c in maint_work.columns
+        ]
+        backlog_df = (
+            maint_work[backlog_mask].sort_values(sort_cols, ascending=False)
+            if sort_cols
+            else maint_work[backlog_mask]
+        )
+        if not backlog_df.empty:
+            total_backlog = (
+                int(backlog_df["active_backlog"].dropna().sum())
+                if "active_backlog" in backlog_df.columns
+                and backlog_df["active_backlog"].notna().any()
+                else 0
+            )
+            sla_breach_count = (
+                int(
+                    (
+                        backlog_df["avg_completion_days"].notna()
+                        & (backlog_df["avg_completion_days"] > MAINT_SLA_DAYS_THRESHOLD)
+                    ).sum()
+                )
+                if "avg_completion_days" in backlog_df.columns
+                else 0
+            )
+            items.append(
+                _make_decision_item(
+                    persona_key,
+                    item_id="maint_backlog_sla",
+                    title=f"Clear {total_backlog:,} active work orders across {len(backlog_df)} properties",
+                    short_sub=f"{sla_breach_count} assets above {MAINT_SLA_DAYS_THRESHOLD:.0f}d SLA",
+                    owner="Maint & CapEx · Dispatch SLA",
+                    badge_1="Gold Triggered",
+                    badge_2="Backlog & SLA",
+                    tone="danger" if sla_breach_count > 0 else "warning",
+                    summary=(
+                        f"{len(backlog_df)} properties carry {total_backlog:,} open/in-progress work orders, "
+                        f"with {sla_breach_count} exceeding the {MAINT_SLA_DAYS_THRESHOLD:.0f}-day completion SLA."
+                    ),
+                    impact=f"{total_backlog:,} open + in-progress WOs",
+                    threshold=f"active_backlog > 0 or SLA > {MAINT_SLA_DAYS_THRESHOLD:.0f}d",
+                    guardrail="Reassign vendor capacity to aged open work orders",
+                    genie_prompt="What is the average work order completion time and active backlog by market?",
+                    page_path="pages/04_Maintenance_Intelligence.py",
+                    page_label="Inspect Backlog & SLA",
+                    supporting_df=backlog_df,
+                    supporting_cols=[
+                        "property_id",
+                        "market_name",
+                        "open_work_orders",
+                        "in_progress_work_orders",
+                        "active_backlog",
+                        "avg_completion_days",
+                        "total_maintenance_cost",
+                    ],
+                    allowed_pages=allowed_pages,
+                )
+            )
+
+    # 3. High-Intensity CapEx Concentration (gold_capex_summary; strictly separate from OpEx/NOI)
+    if _has_required_cols(capex_df, ["property_id", "market_name", "total_capex_amount"]):
+        capex_work = _coerce_numeric_na(
+            capex_df,
+            ["investment_count", "total_capex_amount", "avg_capex_amount"],
+        )
+        high_capex, capex_p90 = _compute_p90_slice(
+            capex_work, "total_capex_amount", positive_only=True
+        )
+        if not high_capex.empty and capex_p90 is not None:
+            top_cx = high_capex.iloc[0]
+            cat_label = (
+                str(top_cx["category"])
+                if "category" in high_capex.columns and pd.notna(top_cx.get("category"))
+                else "Capital Upgrade"
+            )
+            items.append(
+                _make_decision_item(
+                    persona_key,
+                    item_id="capex_p90_alloc",
+                    title=f"Review {len(high_capex)} top-decile CapEx allocations",
+                    short_sub=f"Lead: {top_cx['property_id']} · {cat_label}",
+                    owner="Maint & CapEx · Capital Planning",
+                    badge_1="Gold Triggered",
+                    badge_2="CapEx P90",
+                    tone="info",
+                    summary=(
+                        f"Top-decile CapEx lines (>= ${capex_p90:,.0f}) total "
+                        f"${float(high_capex['total_capex_amount'].sum()):,.0f} in capitalized investment "
+                        "(tracked strictly separate from OpEx and NOI)."
+                    ),
+                    impact=f"${float(high_capex['total_capex_amount'].sum()):,.0f} capitalized",
+                    threshold=f">= ${capex_p90:,.0f} (P90 CapEx)",
+                    guardrail="Verify capital draw milestones without blending into OpEx",
+                    genie_prompt="Which properties have the highest CapEx spending by category & market?",
+                    page_path="pages/05_Investment_CapEx.py",
+                    page_label="Open Investment & CapEx",
+                    supporting_df=high_capex,
+                    supporting_cols=[
+                        "property_id",
+                        "market_name",
+                        "capex_month",
+                        "category",
+                        "investment_count",
+                        "total_capex_amount",
+                        "avg_capex_amount",
+                    ],
+                    allowed_pages=allowed_pages,
+                )
+            )
+
+    return items
+
+
+# ---------------------------------------------------------------------------
 # Shared UI Rendering Helpers
 # ---------------------------------------------------------------------------
 
@@ -883,6 +2048,230 @@ def _render_three_col_decision_brief(brief_cards: List[Dict[str, str]]) -> None:
                 f'</div>',
                 unsafe_allow_html=True,
             )
+
+
+def render_decision_inspection_drawer(
+    auth_ctx: AuthorizationContext,
+    decision_items: Optional[List[Dict[str, Any]]],
+) -> None:
+    """Render persona-scoped Deep Decision Inspection drawer, tiles, Genie brief handoff, and records."""
+    if (
+        not auth_ctx.is_authorized
+        or auth_ctx.active_persona is None
+        or auth_ctx.active_persona not in auth_ctx.authorized_personas
+    ):
+        return
+
+    persona = auth_ctx.active_persona
+    items = list(decision_items or [])
+
+    with st.expander("🔍 Deep Decision Inspection & Supporting Gold Records"):
+        if not items:
+            render_empty_state(
+                "No Decision Inspection Queues Active",
+                "No decision inspection records are available for the currently loaded Gold tables.",
+                tone="neutral",
+            )
+            return
+
+        state_key = f"selected_decision_idx_{persona.key}"
+        st.session_state.setdefault(state_key, 0)
+        selected_idx = int(st.session_state.get(state_key, 0) or 0)
+        if selected_idx < 0 or selected_idx >= len(items):
+            selected_idx = 0
+            st.session_state[state_key] = 0
+
+        dec_col_q, dec_col_d = st.columns([1.1, 1.9])
+        with dec_col_q:
+            st.markdown(
+                '<div class="ai-micro-label" style="margin-bottom:8px;">GOLD QUEUES</div>',
+                unsafe_allow_html=True,
+            )
+            for idx, item in enumerate(items):
+                is_active = selected_idx == idx
+                with st.container(border=True):
+                    badges_html = (
+                        f"{status_badge_html(str(item.get('badge_1', '')), tone='neutral')} "
+                        f"{status_badge_html(str(item.get('badge_2', '')), tone=str(item.get('tone', 'info')))}"
+                    )
+                    st.markdown(
+                        f'<div style="font-size:0.86rem;font-weight:700;color:#172B4D;'
+                        f'line-height:1.3;margin-bottom:3px;">{html.escape(str(item.get("title", "")))}</div>'
+                        f'<div style="font-size:0.76rem;color:#64748B;margin-bottom:6px;">'
+                        f'{html.escape(str(item.get("short_sub", "")))}</div>'
+                        f'<div style="margin-bottom:6px;">{badges_html}</div>',
+                        unsafe_allow_html=True,
+                    )
+                    if st.button(
+                        "Inspecting" if is_active else "Select Queue",
+                        key=f"decision_select_{persona.key}_{idx}",
+                        type="primary" if is_active else "secondary",
+                        use_container_width=True,
+                    ):
+                        st.session_state[state_key] = idx
+                        st.rerun()
+
+        with dec_col_d:
+            active_item = items[selected_idx]
+            with st.container(border=True):
+                st.caption(
+                    f"Computed from Unity Catalog Gold · Owner: {active_item.get('owner', persona.full_title)}"
+                )
+                st.markdown(
+                    f'<h4 style="margin:2px 0 6px 0;font-size:1.15rem;color:#172B4D;font-weight:700;">'
+                    f'{html.escape(str(active_item.get("title", "")))}</h4>',
+                    unsafe_allow_html=True,
+                )
+                st.markdown(str(active_item.get("summary", "")))
+
+                tile_specs = [
+                    ("Calculated Impact", str(active_item.get("impact", "—")), ""),
+                    ("Gold Threshold", str(active_item.get("threshold", "—")), "tone-success"),
+                    ("Policy Guardrail", str(active_item.get("guardrail", "—")), "tone-warning"),
+                ]
+                tile_cols = st.columns(3)
+                for col, (lbl, val, tone_cls) in zip(tile_cols, tile_specs):
+                    cls_attr = f"ai-stat-tile {tone_cls}".strip()
+                    with col:
+                        st.markdown(
+                            f'<div class="{cls_attr}">'
+                            f'<div class="ai-stat-tile-label">{html.escape(lbl)}</div>'
+                            f'<div class="ai-stat-tile-value">{html.escape(val)}</div>'
+                            f"</div>",
+                            unsafe_allow_html=True,
+                        )
+
+                st.markdown("<div style='height:8px'></div>", unsafe_allow_html=True)
+                b1, b2 = st.columns([1.2, 1.2])
+                with b1:
+                    genie_prompt = str(active_item.get("genie_prompt") or "").strip()
+                    if st.button(
+                        "Ask Genie for Brief",
+                        key=f"decision_ask_genie_{persona.key}",
+                        type="primary",
+                        use_container_width=True,
+                    ):
+                        if genie_prompt:
+                            st.session_state["genie_home_pending"] = genie_prompt
+                            st.rerun()
+                with b2:
+                    page_path = active_item.get("page_path")
+                    page_label = str(active_item.get("page_label") or "Open Detail View")
+                    if page_path and page_path in auth_ctx.allowed_pages:
+                        st.page_link(page_path, label=page_label)
+
+                supporting_df = active_item.get("df")
+                if isinstance(supporting_df, pd.DataFrame) and not supporting_df.empty:
+                    st.dataframe(
+                        supporting_df,
+                        use_container_width=True,
+                        hide_index=True,
+                    )
+                else:
+                    st.caption("No supporting Gold records flagged for this decision queue.")
+
+
+def render_persona_platform_tiles(
+    auth_ctx: AuthorizationContext,
+    dataset_rows: Optional[List[Tuple[str, Dict[str, Any]]]] = None,
+    period_label: Optional[str] = None,
+) -> None:
+    """Render the 3 platform status tiles strictly from the active persona's authorized metadata."""
+    if (
+        not auth_ctx.is_authorized
+        or auth_ctx.active_persona is None
+        or auth_ctx.active_persona not in auth_ctx.authorized_personas
+    ):
+        return
+
+    persona = auth_ctx.active_persona
+    rows = list(dataset_rows or [])
+    persona_table_count = len(persona.tables)
+    allowed_table_count = len(auth_ctx.allowed_tables)
+    allowed_agent_count = len(auth_ctx.allowed_agents)
+
+    sync_label = f"{period_label} · OBO" if period_label else "OBO Live"
+    sync_tone = "success"
+    any_denied = any(isinstance(p, dict) and p.get("permission_denied") for _, p in rows)
+    for _, payload in rows:
+        meta = payload.get("freshness") if isinstance(payload, dict) else None
+        if isinstance(meta, dict) and meta.get("status") == "available" and meta.get("version") is not None:
+            sync_label = f"v{meta.get('version')}"
+            sync_tone = "success"
+            break
+    else:
+        if any_denied:
+            sync_label = "UC Pending"
+            sync_tone = "warning"
+
+    healthy_count = sum(
+        1
+        for _, payload in rows
+        if isinstance(payload, dict)
+        and not payload.get("error")
+        and isinstance(payload.get("df"), pd.DataFrame)
+        and not payload["df"].empty
+    )
+
+    st.markdown('<div style="height:10px;"></div>', unsafe_allow_html=True)
+    orch_c1, orch_c2, orch_c3 = st.columns(3)
+
+    with orch_c1:
+        with st.container(border=True):
+            period_txt = html.escape(period_label or "Authorized Views")
+            tbl_noun = "table" if persona_table_count == 1 else "tables"
+            st.markdown(
+                f'<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">'
+                f'<strong style="font-size:0.86rem;color:#172B4D;">Gold Layer Sync</strong>'
+                f'{status_badge_html(sync_label, tone=sync_tone)}'
+                f"</div>"
+                f'<div style="font-size:0.75rem;color:#64748B;line-height:1.35;min-height:34px;margin-top:4px;">'
+                f'{period_txt} across {persona_table_count} authorized Gold {tbl_noun}</div>'
+                f'<div style="font-size:0.70rem;color:#059669;font-weight:600;margin:6px 0 8px 0;">● SQL Warehouse · OBO Auth</div>',
+                unsafe_allow_html=True,
+            )
+            if "pages/08_Data_Platform_Health.py" in auth_ctx.allowed_pages:
+                st.page_link("pages/08_Data_Platform_Health.py", label="View Table Catalog →")
+
+    with orch_c2:
+        with st.container(border=True):
+            genie_badge = "Ready" if is_genie_configured() else "Check Env"
+            genie_tone = "info" if is_genie_configured() else "warning"
+            agent_noun = "analyst" if allowed_agent_count == 1 else "analysts"
+            st.markdown(
+                f'<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">'
+                f'<strong style="font-size:0.86rem;color:#172B4D;">Genie & Specialist Agents</strong>'
+                f'{status_badge_html(genie_badge, tone=genie_tone)}'
+                f"</div>"
+                f'<div style="font-size:0.75rem;color:#64748B;line-height:1.35;min-height:34px;margin-top:4px;">'
+                f'Natural-language Q&A + {allowed_agent_count} authorized Gold {agent_noun}</div>'
+                f'<div style="font-size:0.70rem;color:#2563EB;font-weight:600;margin:6px 0 8px 0;">● Databricks Genie · Active</div>',
+                unsafe_allow_html=True,
+            )
+            if "pages/07_AI_Business_Assistant.py" in auth_ctx.allowed_pages:
+                st.page_link("pages/07_AI_Business_Assistant.py", label="Open Specialist Agents →")
+
+    with orch_c3:
+        with st.container(border=True):
+            health_badge = (
+                f"{healthy_count}/{persona_table_count} Live"
+                if rows
+                else f"{allowed_table_count} Scoped"
+            )
+            health_tone = "warning" if any_denied else "neutral"
+            all_tbl_noun = "table" if allowed_table_count == 1 else "tables"
+            st.markdown(
+                f'<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">'
+                f'<strong style="font-size:0.86rem;color:#172B4D;">Data & Platform Health</strong>'
+                f'{status_badge_html(health_badge, tone=health_tone)}'
+                f"</div>"
+                f'<div style="font-size:0.75rem;color:#64748B;line-height:1.35;min-height:34px;margin-top:4px;">'
+                f'Schemas, row counts & freshness for {allowed_table_count} authorized {all_tbl_noun}</div>'
+                f'<div style="font-size:0.70rem;color:#64748B;font-weight:600;margin:6px 0 8px 0;">● Unity Catalog · OBO Scoped</div>',
+                unsafe_allow_html=True,
+            )
+            if "pages/08_Data_Platform_Health.py" in auth_ctx.allowed_pages:
+                st.page_link("pages/08_Data_Platform_Health.py", label="Inspect Platform Health →")
 
 
 def _render_table_access_notice(
@@ -1099,6 +2488,377 @@ def render_property_drilldown_and_insights(
 
 
 # ---------------------------------------------------------------------------
+# Persona State & Decision Context Preparation (Single Load per Render)
+# ---------------------------------------------------------------------------
+
+_HANDOFF_SLOT = "_persona_view_handoff"
+
+
+def _is_usable_result(table_res: Optional[Dict[str, Any]]) -> bool:
+    """Return True when a loaded table payload succeeded with non-empty records."""
+    return (
+        isinstance(table_res, dict)
+        and not table_res.get("error")
+        and isinstance(table_res.get("df"), pd.DataFrame)
+        and not table_res["df"].empty
+    )
+
+
+def _session_select_choice(key: str, options: List[Any], fallback_index: int = 0) -> Any:
+    """Resolve current Streamlit widget choice safely against available options."""
+    if not options:
+        return None
+    try:
+        current = st.session_state.get(key)
+    except Exception:
+        current = None
+    if current in options:
+        return current
+    return options[fallback_index]
+
+
+def _session_text_value(key: str, default: str = "") -> str:
+    """Read current Streamlit text input value safely without mutating state."""
+    try:
+        val = st.session_state.get(key, default)
+        return str(val) if val is not None else default
+    except Exception:
+        return default
+
+
+def _build_portfolio_exec_state(auth_ctx: AuthorizationContext) -> Dict[str, Any]:
+    """Load Portfolio Executive OBO tables once and build scoped decision items."""
+    token = auth_ctx.identity.access_token
+    scope = auth_ctx.identity.cache_key
+    with st.spinner("Loading Portfolio Executive metrics from Gold layer..."):
+        port_res = load_portfolio_kpis_dataset(scope, _access_token=token)
+        mkt_res = load_market_monthly_dataset(scope, _access_token=token)
+
+    portfolio_df = port_res["df"] if _is_usable_result(port_res) else pd.DataFrame()
+    market_df = mkt_res["df"] if not mkt_res.get("error") else pd.DataFrame()
+    dataset_rows = [("Portfolio KPIs", port_res), ("Market Monthly", mkt_res)]
+
+    if portfolio_df.empty:
+        return {
+            "persona_key": "portfolio_exec",
+            "port_res": port_res,
+            "mkt_res": mkt_res,
+            "dataset_rows": dataset_rows,
+            "period_label": None,
+            "decision_items": [],
+            "actionable_count": None,
+            "any_usable": False,
+        }
+
+    period_label = str(portfolio_df.iloc[-1]["month_year"])
+    decision_items = build_portfolio_exec_decisions(
+        portfolio_df,
+        market_df,
+        allowed_pages=auth_ctx.allowed_pages,
+    )
+    return {
+        "persona_key": "portfolio_exec",
+        "port_res": port_res,
+        "mkt_res": mkt_res,
+        "dataset_rows": dataset_rows,
+        "period_label": period_label,
+        "decision_items": decision_items,
+        "actionable_count": count_actionable_decisions(decision_items),
+        "any_usable": True,
+    }
+
+
+def _build_market_ops_state(auth_ctx: AuthorizationContext) -> Dict[str, Any]:
+    """Load Market Operations OBO tables once and build scoped decision items."""
+    token = auth_ctx.identity.access_token
+    scope = auth_ctx.identity.cache_key
+    with st.spinner("Loading Market Operations metrics from Gold layer..."):
+        mkt_res = load_market_monthly_dataset(scope, _access_token=token)
+        pm_res = load_property_monthly_dataset(scope, _access_token=token)
+
+    dataset_rows = [("Market Monthly", mkt_res), ("Property Monthly", pm_res)]
+    if not _is_usable_result(mkt_res):
+        return {
+            "persona_key": "market_ops",
+            "mkt_res": mkt_res,
+            "pm_res": pm_res,
+            "dataset_rows": dataset_rows,
+            "period_label": None,
+            "decision_items": [],
+            "actionable_count": None,
+            "any_usable": False,
+        }
+
+    df = mkt_res["df"]
+    pm_df = pm_res["df"] if not pm_res.get("error") else pd.DataFrame()
+    months = sorted([pd.Timestamp(m) for m in df["month"].dropna().unique()], reverse=True)
+    market_names = ["All Markets"] + sorted(df["market_name"].dropna().unique().tolist())
+
+    selected_month = _session_select_choice("mkt_ops_month", months)
+    selected_market = _session_select_choice("mkt_ops_market", market_names) or "All Markets"
+
+    if selected_month is None:
+        return {
+            "persona_key": "market_ops",
+            "mkt_res": mkt_res,
+            "pm_res": pm_res,
+            "months": months,
+            "market_names": market_names,
+            "dataset_rows": dataset_rows,
+            "period_label": None,
+            "decision_items": [],
+            "actionable_count": None,
+            "any_usable": False,
+        }
+
+    period_label = pd.Timestamp(selected_month).strftime("%B %Y")
+    monthly = df[df["month"] == selected_month].copy()
+    pm_slice = pd.DataFrame()
+    if not pm_df.empty:
+        pm_slice = pm_df[pm_df["month"] == selected_month].copy()
+        if selected_market != "All Markets":
+            pm_slice = pm_slice[pm_slice["market_name"] == selected_market].copy()
+
+    decision_items = build_market_ops_decisions(
+        monthly,
+        pm_slice,
+        period_label=period_label,
+        scope_label=selected_market,
+        allowed_pages=auth_ctx.allowed_pages,
+    )
+    return {
+        "persona_key": "market_ops",
+        "mkt_res": mkt_res,
+        "pm_res": pm_res,
+        "months": months,
+        "market_names": market_names,
+        "selected_month": selected_month,
+        "selected_market": selected_market,
+        "monthly": monthly,
+        "pm_df": pm_df,
+        "pm_slice": pm_slice,
+        "dataset_rows": dataset_rows,
+        "period_label": period_label,
+        "decision_items": decision_items,
+        "actionable_count": count_actionable_decisions(decision_items),
+        "any_usable": True,
+    }
+
+
+def _build_asset_manager_state(auth_ctx: AuthorizationContext) -> Dict[str, Any]:
+    """Load Asset Manager OBO tables once and build scoped decision items."""
+    token = auth_ctx.identity.access_token
+    scope = auth_ctx.identity.cache_key
+    with st.spinner("Loading Asset Manager property intelligence from Gold layer..."):
+        perf_res = load_property_performance_dataset(scope, _access_token=token)
+        pm_res = load_property_monthly_dataset(scope, _access_token=token)
+
+    dataset_rows = [("Property Performance", perf_res), ("Property Monthly", pm_res)]
+    if not _is_usable_result(perf_res):
+        return {
+            "persona_key": "asset_manager",
+            "perf_res": perf_res,
+            "pm_res": pm_res,
+            "dataset_rows": dataset_rows,
+            "period_label": None,
+            "decision_items": [],
+            "actionable_count": None,
+            "any_usable": False,
+        }
+
+    df = perf_res["df"]
+    pm_df = pm_res["df"] if not pm_res.get("error") else pd.DataFrame()
+    markets = ["All Markets"] + sorted(df["market_name"].dropna().unique().tolist())
+    types = ["All Types"] + sorted(df["property_type"].dropna().unique().tolist())
+    bedrooms = ["All"] + sorted(df["bedrooms"].dropna().unique().tolist())
+
+    search_prop = _session_text_value("asset_mgr_search", "")
+    selected_market = _session_select_choice("asset_mgr_market", markets) or "All Markets"
+    selected_type = _session_select_choice("asset_mgr_type", types) or "All Types"
+    selected_bedrooms = _session_select_choice("asset_mgr_beds", bedrooms)
+    if selected_bedrooms is None:
+        selected_bedrooms = "All"
+
+    filtered = apply_property_filters(
+        df=df,
+        search_query=search_prop,
+        selected_market=selected_market,
+        selected_type=selected_type,
+        selected_bedrooms=selected_bedrooms,
+    )
+    decision_items = (
+        build_asset_manager_decisions(
+            filtered,
+            pm_df,
+            allowed_pages=auth_ctx.allowed_pages,
+        )
+        if not filtered.empty
+        else []
+    )
+    return {
+        "persona_key": "asset_manager",
+        "perf_res": perf_res,
+        "pm_res": pm_res,
+        "df": df,
+        "pm_df": pm_df,
+        "markets": markets,
+        "types": types,
+        "bedrooms": bedrooms,
+        "filtered": filtered,
+        "dataset_rows": dataset_rows,
+        "period_label": f"{len(filtered):,} Properties",
+        "decision_items": decision_items,
+        "actionable_count": count_actionable_decisions(decision_items) if not filtered.empty else 0,
+        "any_usable": True,
+    }
+
+
+def _build_maint_capex_state(auth_ctx: AuthorizationContext) -> Dict[str, Any]:
+    """Load Maintenance & CapEx OBO tables once and build scoped decision items."""
+    token = auth_ctx.identity.access_token
+    scope = auth_ctx.identity.cache_key
+    with st.spinner("Loading Maintenance & CapEx intelligence from Gold layer..."):
+        maint_res = load_maintenance_summary_dataset(scope, _access_token=token)
+        capex_res = load_capex_summary_dataset(scope, _access_token=token)
+
+    maint_usable = _is_usable_result(maint_res)
+    capex_usable = _is_usable_result(capex_res)
+    dataset_rows = [("Maintenance Summary", maint_res), ("CapEx Summary", capex_res)]
+    if not maint_usable and not capex_usable:
+        return {
+            "persona_key": "maintenance_capex",
+            "maint_res": maint_res,
+            "capex_res": capex_res,
+            "dataset_rows": dataset_rows,
+            "period_label": None,
+            "decision_items": [],
+            "actionable_count": None,
+            "any_usable": False,
+        }
+
+    maint_df = maint_res["df"] if maint_usable else pd.DataFrame()
+    capex_df = capex_res["df"] if capex_usable else pd.DataFrame()
+    all_markets = sorted(
+        set(maint_df["market_name"].dropna().tolist() if not maint_df.empty else [])
+        | set(capex_df["market_name"].dropna().tolist() if not capex_df.empty else [])
+    )
+    market_options = ["All Markets"] + all_markets
+    search_prop = _session_text_value("maint_capex_search", "")
+    selected_market = _session_select_choice("maint_capex_market", market_options) or "All Markets"
+
+    filtered_maint = maint_df.copy()
+    if not filtered_maint.empty:
+        if selected_market != "All Markets":
+            filtered_maint = filtered_maint[filtered_maint["market_name"] == selected_market]
+        if search_prop.strip():
+            filtered_maint = filtered_maint[
+                filtered_maint["property_id"].astype(str).str.contains(
+                    search_prop.strip(), case=False, regex=False
+                )
+            ]
+
+    filtered_capex = pd.DataFrame()
+    if not capex_df.empty:
+        filtered_capex = apply_capex_filters(
+            capex_df,
+            search_prop=search_prop,
+            selected_market=selected_market,
+            selected_category="All Categories",
+        )
+
+    decision_items = build_maint_capex_decisions(
+        filtered_maint,
+        filtered_capex,
+        allowed_pages=auth_ctx.allowed_pages,
+    )
+    return {
+        "persona_key": "maintenance_capex",
+        "maint_res": maint_res,
+        "capex_res": capex_res,
+        "maint_df": maint_df,
+        "capex_df": capex_df,
+        "all_markets": all_markets,
+        "filtered_maint": filtered_maint,
+        "filtered_capex": filtered_capex,
+        "selected_market": selected_market,
+        "dataset_rows": dataset_rows,
+        "period_label": selected_market,
+        "decision_items": decision_items,
+        "actionable_count": count_actionable_decisions(decision_items),
+        "any_usable": True,
+    }
+
+
+_PERSONA_STATE_BUILDERS = {
+    "portfolio_exec": _build_portfolio_exec_state,
+    "market_ops": _build_market_ops_state,
+    "asset_manager": _build_asset_manager_state,
+    "maintenance_capex": _build_maint_capex_state,
+}
+
+
+def prepare_persona_decision_state(auth_ctx: AuthorizationContext) -> Dict[str, Any]:
+    """Load the active persona's authorized Gold datasets and compute scoped decisions once."""
+    if (
+        not auth_ctx.is_authorized
+        or auth_ctx.active_persona is None
+        or auth_ctx.active_persona not in auth_ctx.authorized_personas
+    ):
+        return {
+            "persona_key": None,
+            "dataset_rows": [],
+            "period_label": None,
+            "decision_items": [],
+            "actionable_count": None,
+            "any_usable": False,
+        }
+    builder = _PERSONA_STATE_BUILDERS.get(auth_ctx.active_persona.key)
+    if builder is None:
+        return {
+            "persona_key": auth_ctx.active_persona.key,
+            "dataset_rows": [],
+            "period_label": None,
+            "decision_items": [],
+            "actionable_count": None,
+            "any_usable": False,
+        }
+    return builder(auth_ctx)
+
+
+def _stash_persona_handoff(auth_ctx: AuthorizationContext, state: Dict[str, Any]) -> None:
+    """Stash preloaded persona state for the immediate render_persona_dashboard call."""
+    if not auth_ctx.is_authorized or auth_ctx.active_persona is None:
+        return
+    try:
+        st.session_state[_HANDOFF_SLOT] = {
+            "scope": f"{auth_ctx.identity.cache_key}|{auth_ctx.active_persona.key}",
+            "state": state,
+        }
+    except Exception:
+        pass
+
+
+def _consume_persona_state(
+    auth_ctx: AuthorizationContext,
+    expected_persona_key: str,
+) -> Dict[str, Any]:
+    """Consume matching preloaded state from current run or compute via OBO loaders."""
+    expected_scope = f"{auth_ctx.identity.cache_key}|{expected_persona_key}"
+    try:
+        handoff = st.session_state.pop(_HANDOFF_SLOT, None)
+        if (
+            isinstance(handoff, dict)
+            and handoff.get("scope") == expected_scope
+            and isinstance(handoff.get("state"), dict)
+            and handoff["state"].get("persona_key") == expected_persona_key
+        ):
+            return handoff["state"]
+    except Exception:
+        pass
+    return _PERSONA_STATE_BUILDERS[expected_persona_key](auth_ctx)
+
+
+# ---------------------------------------------------------------------------
 # Persona 1: Portfolio Executive
 # Gold tables: workspace.gold.gold_portfolio_kpis, workspace.gold.gold_market_monthly
 # ---------------------------------------------------------------------------
@@ -1106,18 +2866,18 @@ def render_property_drilldown_and_insights(
 def render_portfolio_executive(auth_ctx: AuthorizationContext) -> None:
     """Render Portfolio Executive dashboard using only gold_portfolio_kpis & gold_market_monthly."""
     persona = auth_ctx.active_persona
-    token = auth_ctx.identity.access_token
-    scope = auth_ctx.identity.cache_key
-
-    with st.spinner("Loading Portfolio Executive metrics from Gold layer..."):
-        port_res = load_portfolio_kpis_dataset(scope, _access_token=token)
-        mkt_res = load_market_monthly_dataset(scope, _access_token=token)
+    state = _consume_persona_state(auth_ctx, "portfolio_exec")
+    port_res = state["port_res"]
+    mkt_res = state["mkt_res"]
+    dataset_rows = state["dataset_rows"]
 
     if not _render_table_access_notice("Portfolio KPIs", port_res, persona.group_name):
+        render_persona_platform_tiles(auth_ctx, dataset_rows=dataset_rows)
         return
 
     portfolio_df = port_res["df"]
     market_df = mkt_res["df"] if not mkt_res.get("error") else pd.DataFrame()
+    decision_items = state["decision_items"]
 
     latest = portfolio_df.iloc[-1]
     prev = portfolio_df.iloc[-2] if len(portfolio_df) >= 2 else None
@@ -1242,6 +3002,7 @@ def render_portfolio_executive(auth_ctx: AuthorizationContext) -> None:
             },
         ]
     _render_three_col_decision_brief(brief_cards)
+    render_decision_inspection_drawer(auth_ctx, decision_items)
 
     if mkt_res.get("error"):
         _render_table_access_notice("Market Monthly", mkt_res, persona.group_name)
@@ -1360,13 +3121,16 @@ def render_portfolio_executive(auth_ctx: AuthorizationContext) -> None:
                 )
     with r_col:
         _render_dataset_registry_card(
-            [
-                ("Portfolio KPIs", port_res),
-                ("Market Monthly", mkt_res),
-            ],
+            dataset_rows,
             refresh_key="refresh_portfolio_exec_data",
             clear_fns=[load_portfolio_kpis_dataset, load_market_monthly_dataset],
         )
+
+    render_persona_platform_tiles(
+        auth_ctx,
+        dataset_rows=dataset_rows,
+        period_label=state.get("period_label"),
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -1377,21 +3141,19 @@ def render_portfolio_executive(auth_ctx: AuthorizationContext) -> None:
 def render_market_operations(auth_ctx: AuthorizationContext) -> None:
     """Render Market Operations dashboard using gold_market_monthly & gold_property_monthly."""
     persona = auth_ctx.active_persona
-    token = auth_ctx.identity.access_token
-    scope = auth_ctx.identity.cache_key
-
-    with st.spinner("Loading Market Operations metrics from Gold layer..."):
-        mkt_res = load_market_monthly_dataset(scope, _access_token=token)
-        pm_res = load_property_monthly_dataset(scope, _access_token=token)
+    state = _consume_persona_state(auth_ctx, "market_ops")
+    mkt_res = state["mkt_res"]
+    pm_res = state["pm_res"]
+    dataset_rows = state["dataset_rows"]
 
     if not _render_table_access_notice("Market Monthly", mkt_res, persona.group_name):
+        render_persona_platform_tiles(auth_ctx, dataset_rows=dataset_rows)
         return
 
     df = mkt_res["df"]
-    pm_df = pm_res["df"] if not pm_res.get("error") else pd.DataFrame()
-
-    months = sorted([pd.Timestamp(m) for m in df["month"].dropna().unique()], reverse=True)
-    market_names = ["All Markets"] + sorted(df["market_name"].dropna().unique().tolist())
+    pm_df = state["pm_df"]
+    months = state["months"]
+    market_names = state["market_names"]
 
     with st.container(border=True):
         f1, f2 = st.columns([1.5, 1.5])
@@ -1408,7 +3170,28 @@ def render_market_operations(auth_ctx: AuthorizationContext) -> None:
             )
 
     period_label = pd.Timestamp(selected_month).strftime("%B %Y")
-    monthly = df[df["month"] == selected_month].copy()
+    if (
+        selected_month == state.get("selected_month")
+        and selected_market == state.get("selected_market")
+    ):
+        monthly = state["monthly"]
+        pm_slice = state["pm_slice"]
+        decision_items = state["decision_items"]
+    else:
+        monthly = df[df["month"] == selected_month].copy()
+        pm_slice = pd.DataFrame()
+        if not pm_df.empty:
+            pm_slice = pm_df[pm_df["month"] == selected_month].copy()
+            if selected_market != "All Markets":
+                pm_slice = pm_slice[pm_slice["market_name"] == selected_market].copy()
+        decision_items = build_market_ops_decisions(
+            monthly,
+            pm_slice,
+            period_label=period_label,
+            scope_label=selected_market,
+            allowed_pages=auth_ctx.allowed_pages,
+        )
+
     filtered = (
         monthly[monthly["market_name"] == selected_market].copy()
         if selected_market != "All Markets"
@@ -1473,6 +3256,8 @@ def render_market_operations(auth_ctx: AuthorizationContext) -> None:
                 },
             ]
         )
+
+    render_decision_inspection_drawer(auth_ctx, decision_items)
 
     render_section_header(
         title="Regional Benchmarking Across Markets",
@@ -1545,10 +3330,6 @@ def render_market_operations(auth_ctx: AuthorizationContext) -> None:
     if pm_res.get("error"):
         _render_table_access_notice("Property Monthly", pm_res, persona.group_name)
     elif not pm_df.empty:
-        pm_slice = pm_df[pm_df["month"] == selected_month].copy()
-        if selected_market != "All Markets":
-            pm_slice = pm_slice[pm_slice["market_name"] == selected_market].copy()
-
         render_section_header(
             title="Market Operational Drill-Down (Property Monthly)",
             subtitle=f"Granular asset drivers in {selected_market} for {period_label} from gold_property_monthly.",
@@ -1595,13 +3376,16 @@ def render_market_operations(auth_ctx: AuthorizationContext) -> None:
                         )
             with d2:
                 _render_dataset_registry_card(
-                    [
-                        ("Market Monthly", mkt_res),
-                        ("Property Monthly", pm_res),
-                    ],
+                    dataset_rows,
                     refresh_key="refresh_market_ops_data",
                     clear_fns=[load_market_monthly_dataset, load_property_monthly_dataset],
                 )
+
+    render_persona_platform_tiles(
+        auth_ctx,
+        dataset_rows=dataset_rows,
+        period_label=period_label,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -1612,21 +3396,20 @@ def render_market_operations(auth_ctx: AuthorizationContext) -> None:
 def render_asset_manager(auth_ctx: AuthorizationContext) -> None:
     """Render Asset Manager dashboard using gold_property_performance & gold_property_monthly."""
     persona = auth_ctx.active_persona
-    token = auth_ctx.identity.access_token
-    scope = auth_ctx.identity.cache_key
-
-    with st.spinner("Loading Asset Manager property intelligence from Gold layer..."):
-        perf_res = load_property_performance_dataset(scope, _access_token=token)
-        pm_res = load_property_monthly_dataset(scope, _access_token=token)
+    state = _consume_persona_state(auth_ctx, "asset_manager")
+    perf_res = state["perf_res"]
+    pm_res = state["pm_res"]
+    dataset_rows = state["dataset_rows"]
 
     perf_ok = _render_table_access_notice("Property Performance", perf_res, persona.group_name)
     if not perf_ok:
         if pm_res.get("error"):
             _render_table_access_notice("Property Monthly", pm_res, persona.group_name)
+        render_persona_platform_tiles(auth_ctx, dataset_rows=dataset_rows)
         return
 
     df = perf_res["df"]
-    pm_df = pm_res["df"] if not pm_res.get("error") else pd.DataFrame()
+    pm_df = state["pm_df"]
 
     with st.container(border=True):
         f1, f2, f3, f4 = st.columns([2.2, 1.3, 1.3, 1.1])
@@ -1638,13 +3421,13 @@ def render_asset_manager(auth_ctx: AuthorizationContext) -> None:
                 label_visibility="collapsed",
             )
         with f2:
-            markets = ["All Markets"] + sorted(df["market_name"].dropna().unique().tolist())
+            markets = state["markets"]
             selected_market = st.selectbox("Market", markets, key="asset_mgr_market", label_visibility="collapsed")
         with f3:
-            types = ["All Types"] + sorted(df["property_type"].dropna().unique().tolist())
+            types = state["types"]
             selected_type = st.selectbox("Type", types, key="asset_mgr_type", label_visibility="collapsed")
         with f4:
-            bedrooms = ["All"] + sorted(df["bedrooms"].dropna().unique().tolist())
+            bedrooms = state["bedrooms"]
             selected_bedrooms = st.selectbox(
                 "Bedrooms",
                 bedrooms,
@@ -1657,19 +3440,39 @@ def render_asset_manager(auth_ctx: AuthorizationContext) -> None:
                 ),
             )
 
-    filtered = apply_property_filters(
-        df=df,
-        search_query=search_prop,
-        selected_market=selected_market,
-        selected_type=selected_type,
-        selected_bedrooms=selected_bedrooms,
-    )
+    if (
+        search_prop == _session_text_value("asset_mgr_search", "")
+        and selected_market == (_session_select_choice("asset_mgr_market", markets) or "All Markets")
+        and selected_type == (_session_select_choice("asset_mgr_type", types) or "All Types")
+        and selected_bedrooms == (_session_select_choice("asset_mgr_beds", bedrooms) or "All")
+    ):
+        filtered = state["filtered"]
+        decision_items = state["decision_items"]
+    else:
+        filtered = apply_property_filters(
+            df=df,
+            search_query=search_prop,
+            selected_market=selected_market,
+            selected_type=selected_type,
+            selected_bedrooms=selected_bedrooms,
+        )
+        decision_items = (
+            build_asset_manager_decisions(
+                filtered,
+                pm_df,
+                allowed_pages=auth_ctx.allowed_pages,
+            )
+            if not filtered.empty
+            else []
+        )
+
     if filtered.empty:
         render_empty_state(
             "No Properties Match Selected Filters",
             "Adjust search text, market, property type, or bedroom count to inspect assets.",
             tone="warning",
         )
+        render_persona_platform_tiles(auth_ctx, dataset_rows=dataset_rows, period_label="0 Properties")
         return
 
     _render_metrics_strip(persona, f"{len(filtered):,} Properties")
@@ -1711,6 +3514,7 @@ def render_asset_manager(auth_ctx: AuthorizationContext) -> None:
             },
         ]
     )
+    render_decision_inspection_drawer(auth_ctx, decision_items)
 
     render_top_and_underperforming_properties(filtered)
 
@@ -1775,12 +3579,15 @@ def render_asset_manager(auth_ctx: AuthorizationContext) -> None:
     )
 
     _render_dataset_registry_card(
-        [
-            ("Property Performance", perf_res),
-            ("Property Monthly", pm_res),
-        ],
+        dataset_rows,
         refresh_key="refresh_asset_mgr_data",
         clear_fns=[load_property_performance_dataset, load_property_monthly_dataset],
+    )
+
+    render_persona_platform_tiles(
+        auth_ctx,
+        dataset_rows=dataset_rows,
+        period_label=f"{len(filtered):,} Properties",
     )
 
 
@@ -1792,25 +3599,22 @@ def render_asset_manager(auth_ctx: AuthorizationContext) -> None:
 def render_maintenance_capex(auth_ctx: AuthorizationContext) -> None:
     """Render Maintenance & CapEx dashboard using gold_maintenance_summary & gold_capex_summary."""
     persona = auth_ctx.active_persona
-    token = auth_ctx.identity.access_token
-    scope = auth_ctx.identity.cache_key
-
-    with st.spinner("Loading Maintenance & CapEx intelligence from Gold layer..."):
-        maint_res = load_maintenance_summary_dataset(scope, _access_token=token)
-        capex_res = load_capex_summary_dataset(scope, _access_token=token)
+    state = _consume_persona_state(auth_ctx, "maintenance_capex")
+    maint_res = state["maint_res"]
+    capex_res = state["capex_res"]
+    dataset_rows = state["dataset_rows"]
 
     maint_ok = _render_table_access_notice("Maintenance Summary", maint_res, persona.group_name)
     capex_ok = _render_table_access_notice("CapEx Summary", capex_res, persona.group_name)
     if not maint_ok and not capex_ok:
+        render_persona_platform_tiles(auth_ctx, dataset_rows=dataset_rows)
         return
 
     maint_df = maint_res["df"] if maint_ok else pd.DataFrame()
     capex_df = capex_res["df"] if capex_ok else pd.DataFrame()
 
-    all_markets = sorted(
-        set(maint_df["market_name"].dropna().tolist() if not maint_df.empty else [])
-        | set(capex_df["market_name"].dropna().tolist() if not capex_df.empty else [])
-    )
+    all_markets = state["all_markets"]
+    market_options = ["All Markets"] + all_markets
 
     with st.container(border=True):
         f1, f2 = st.columns([1.6, 1.4])
@@ -1824,27 +3628,42 @@ def render_maintenance_capex(auth_ctx: AuthorizationContext) -> None:
         with f2:
             selected_market = st.selectbox(
                 "Market Filter",
-                ["All Markets"] + all_markets,
+                market_options,
                 key="maint_capex_market",
                 label_visibility="collapsed",
             )
 
-    filtered_maint = maint_df.copy()
-    if not filtered_maint.empty:
-        if selected_market != "All Markets":
-            filtered_maint = filtered_maint[filtered_maint["market_name"] == selected_market]
-        if search_prop.strip():
-            filtered_maint = filtered_maint[
-                filtered_maint["property_id"].astype(str).str.contains(search_prop.strip(), case=False, regex=False)
-            ]
+    if (
+        search_prop == _session_text_value("maint_capex_search", "")
+        and selected_market == (_session_select_choice("maint_capex_market", market_options) or "All Markets")
+    ):
+        filtered_maint = state["filtered_maint"]
+        filtered_capex = state["filtered_capex"]
+        decision_items = state["decision_items"]
+    else:
+        filtered_maint = maint_df.copy()
+        if not filtered_maint.empty:
+            if selected_market != "All Markets":
+                filtered_maint = filtered_maint[filtered_maint["market_name"] == selected_market]
+            if search_prop.strip():
+                filtered_maint = filtered_maint[
+                    filtered_maint["property_id"].astype(str).str.contains(
+                        search_prop.strip(), case=False, regex=False
+                    )
+                ]
 
-    filtered_capex = pd.DataFrame()
-    if not capex_df.empty:
-        filtered_capex = apply_capex_filters(
-            capex_df,
-            search_prop=search_prop,
-            selected_market=selected_market,
-            selected_category="All Categories",
+        filtered_capex = pd.DataFrame()
+        if not capex_df.empty:
+            filtered_capex = apply_capex_filters(
+                capex_df,
+                search_prop=search_prop,
+                selected_market=selected_market,
+                selected_category="All Categories",
+            )
+        decision_items = build_maint_capex_decisions(
+            filtered_maint,
+            filtered_capex,
+            allowed_pages=auth_ctx.allowed_pages,
         )
 
     maint_summary = (
@@ -1935,6 +3754,7 @@ def render_maintenance_capex(auth_ctx: AuthorizationContext) -> None:
             },
         ]
     )
+    render_decision_inspection_drawer(auth_ctx, decision_items)
 
     if not filtered_maint.empty:
         render_section_header(
@@ -2025,12 +3845,15 @@ def render_maintenance_capex(auth_ctx: AuthorizationContext) -> None:
                 )
 
     _render_dataset_registry_card(
-        [
-            ("Maintenance Summary", maint_res),
-            ("CapEx Summary", capex_res),
-        ],
+        dataset_rows,
         refresh_key="refresh_maint_capex_data",
         clear_fns=[load_maintenance_summary_dataset, load_capex_summary_dataset],
+    )
+
+    render_persona_platform_tiles(
+        auth_ctx,
+        dataset_rows=dataset_rows,
+        period_label=selected_market,
     )
 
 
@@ -2044,7 +3867,11 @@ PERSONA_RENDERERS = {
 
 def render_persona_dashboard(auth_ctx: AuthorizationContext) -> None:
     """Dispatch server-validated active_persona to its isolated dashboard view."""
-    if not auth_ctx.is_authorized or auth_ctx.active_persona is None:
+    if (
+        not auth_ctx.is_authorized
+        or auth_ctx.active_persona is None
+        or auth_ctx.active_persona not in auth_ctx.authorized_personas
+    ):
         return
     renderer = PERSONA_RENDERERS.get(auth_ctx.active_persona.key)
     if renderer is None:

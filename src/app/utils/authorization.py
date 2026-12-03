@@ -235,6 +235,7 @@ def resolve_user_groups(
         df = run_query(
             _build_group_membership_sql(),
             access_token=identity.access_token,
+            require_obo=True,
         )
         matched_groups: List[str] = []
         if not df.empty:

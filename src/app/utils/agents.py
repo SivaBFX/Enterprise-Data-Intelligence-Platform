@@ -132,17 +132,41 @@ def _query_agent_table(
     limit: int,
     columns: List[str],
     access_token: Optional[str] = None,
+    require_obo: bool = False,
 ) -> pd.DataFrame:
-    """Query an authorized Gold table with column projection and OBO token when available."""
+    """Query an authorized Gold table with column projection and strict OBO when required."""
+    cleaned_token = (access_token or "").strip() or None
+    if require_obo and not cleaned_token:
+        raise PermissionError(
+            "User OBO access token is required for authorized specialist agent queries."
+        )
+
     try:
+        if require_obo:
+            return query_table(
+                table_name,
+                limit=limit,
+                columns=columns,
+                access_token=cleaned_token,
+                require_obo=True,
+            )
         return query_table(
             table_name,
             limit=limit,
             columns=columns,
-            access_token=access_token,
+            access_token=cleaned_token,
         )
     except TypeError:
-        if access_token:
+        if require_obo:
+            if not cleaned_token:
+                raise
+            return query_table(
+                table_name,
+                limit=limit,
+                columns=columns,
+                access_token=cleaned_token,
+            )
+        if cleaned_token:
             raise
         # Backward compatibility when tests monkeypatch query_table(table_name, limit=...)
         return query_table(table_name, limit=limit)
@@ -182,13 +206,26 @@ def _run_portfolio_analyst(
         "operating_expense_ratio_pct",
     ]
 
+    strict_obo = bool(allowed_tables is not None or (access_token or "").strip())
     kpi_df = (
-        _query_agent_table(kpi_table, limit=100, columns=kpi_cols, access_token=access_token)
+        _query_agent_table(
+            kpi_table,
+            limit=100,
+            columns=kpi_cols,
+            access_token=access_token,
+            require_obo=strict_obo,
+        )
         if can_read_kpi
         else pd.DataFrame()
     )
     prop_df = (
-        _query_agent_table(prop_table, limit=1000, columns=prop_cols, access_token=access_token)
+        _query_agent_table(
+            prop_table,
+            limit=1000,
+            columns=prop_cols,
+            access_token=access_token,
+            require_obo=strict_obo,
+        )
         if can_read_prop
         else pd.DataFrame()
     )
@@ -401,7 +438,11 @@ def _run_market_assistant(
         "net_operating_revenue",
     ]
     df = _query_agent_table(
-        market_table, limit=1000, columns=mkt_cols, access_token=access_token
+        market_table,
+        limit=1000,
+        columns=mkt_cols,
+        access_token=access_token,
+        require_obo=bool(allowed_tables is not None or (access_token or "").strip()),
     )
     if df.empty:
         return AgentResult(
@@ -529,7 +570,11 @@ def _run_maintenance_analyst(
         "cancelled_work_orders",
     ]
     df = _query_agent_table(
-        maint_table, limit=1000, columns=maint_cols, access_token=access_token
+        maint_table,
+        limit=1000,
+        columns=maint_cols,
+        access_token=access_token,
+        require_obo=bool(allowed_tables is not None or (access_token or "").strip()),
     )
     if df.empty:
         return AgentResult(
@@ -649,7 +694,11 @@ def _run_capex_analyst(
         "avg_capex_amount",
     ]
     df = _query_agent_table(
-        capex_table, limit=50000, columns=capex_cols, access_token=access_token
+        capex_table,
+        limit=50000,
+        columns=capex_cols,
+        access_token=access_token,
+        require_obo=bool(allowed_tables is not None or (access_token or "").strip()),
     )
     if df.empty:
         return AgentResult(
@@ -798,6 +847,17 @@ def run_agent_analysis(
                     source_tables=[],
                 )
         return runner(prompt, access_token=access_token, allowed_tables=allowed_tables)
+    except PermissionError as exc:
+        summary_msg = (
+            str(exc) if "OBO access token" in str(exc) else sanitize_sql_error(exc)
+        )
+        return AgentResult(
+            agent_name=spec.name,
+            question=prompt,
+            implementation_mode="Implemented · Deterministic Gold Data",
+            summary=summary_msg,
+            source_tables=list(spec.approved_tables),
+        )
     except Exception as exc:
         return AgentResult(
             agent_name=spec.name,

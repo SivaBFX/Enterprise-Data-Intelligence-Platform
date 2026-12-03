@@ -132,16 +132,31 @@ def inspect_platform_health(
     cache_scope_key: str = "default",
     allowed_tables: Optional[Tuple[str, ...]] = None,
     _access_token: Optional[str] = None,
+    require_obo: Optional[bool] = None,
 ) -> Dict[str, Any]:
     """Inspect authorized Unity Catalog Gold tables, Delta versions, and row counts."""
+    cleaned_token = (_access_token or "").strip() or None
+    strict_obo = (
+        bool(allowed_tables is not None or cleaned_token)
+        if require_obo is None
+        else bool(require_obo)
+    )
     allowed_set = set(allowed_tables) if allowed_tables is not None else None
     tables_status = []
     for dp in DATA_PRODUCTS:
         tbl_name = resolve_table_name(dp["env_var"], dp["default_table"])
         if allowed_set is not None and tbl_name not in allowed_set:
             continue
-        count = get_table_row_count(tbl_name, access_token=_access_token)
-        freshness = get_table_freshness(tbl_name, access_token=_access_token)
+        count = get_table_row_count(
+            tbl_name,
+            access_token=cleaned_token,
+            require_obo=strict_obo,
+        )
+        freshness = get_table_freshness(
+            tbl_name,
+            access_token=cleaned_token,
+            require_obo=strict_obo,
+        )
         tables_status.append(
             {
                 "name": dp["name"],

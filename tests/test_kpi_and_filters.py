@@ -9,8 +9,8 @@ from tests._test_env import install_test_stubs, load_app_module
 
 install_test_stubs()
 import utils.database as db  # noqa: E402
+import utils.persona_views as pv  # noqa: E402
 
-app_mod = load_app_module("app.py", "test_app_mod")
 market_mod = load_app_module("pages/03_Market_Intelligence.py", "test_market_mod")
 prop_mod = load_app_module("pages/02_Property_Intelligence.py", "test_prop_mod")
 maint_mod = load_app_module("pages/04_Maintenance_Intelligence.py", "test_maint_mod")
@@ -53,29 +53,52 @@ class TestKPIReconciliationAndFilters(unittest.TestCase):
         market_df = db.coerce_numeric(market_df, market_mod.NUMERIC_COLS)
         mkt_kpis = market_mod._aggregate_market_slice(market_df)
 
-        portfolio_df = pd.DataFrame(
-            [
-                {
-                    "month_year": "2026-09",
-                    "total_properties": 300,
-                    "total_occupied_days": 8100,
-                    "total_service_days": 9000,
-                    "total_rental_revenue": 460000.0,
-                    "total_noi": 280000.0,
-                    "occupancy_pct": 90.0,
-                }
-            ]
+        portfolio_df = pv.sort_portfolio_months(
+            db.coerce_numeric(
+                pd.DataFrame(
+                    [
+                        {
+                            "month_year": "2026-09",
+                            "total_properties": 300,
+                            "total_occupied_days": 8100,
+                            "total_service_days": 9000,
+                            "total_rental_revenue": Decimal("460000"),
+                            "total_noi": Decimal("280000"),
+                        }
+                    ]
+                ),
+                pv.PORTFOLIO_KPI_NUMERIC_COLS,
+            )
         )
-        port_summary = app_mod.compute_portfolio_summary(
-            portfolio_df=portfolio_df,
-            maintenance_df=pd.DataFrame(),
-            capex_totals={"total_capex_amount": 50000.0, "investment_count": 5},
+        portfolio_df["occupancy_pct"] = (
+            portfolio_df["total_occupied_days"]
+            / portfolio_df["total_service_days"].replace(0, pd.NA)
+            * 100.0
+        ).fillna(0.0)
+        capex_summary = pv.compute_capex_summary(
+            pd.DataFrame(
+                [
+                    {
+                        "property_id": "PROP-1",
+                        "market_name": "Austin",
+                        "capex_month": "2026-09",
+                        "category": "Roofing",
+                        "investment_count": 5,
+                        "total_capex_amount": 50000.0,
+                        "avg_capex_amount": 10000.0,
+                    }
+                ]
+            )
         )
+        latest_port = portfolio_df.iloc[-1]
 
-        self.assertAlmostEqual(mkt_kpis["occupancy"], port_summary["occupancy"], places=4)
-        self.assertAlmostEqual(mkt_kpis["revenue"], port_summary["latest_revenue"], places=2)
-        self.assertAlmostEqual(mkt_kpis["noi"], port_summary["latest_noi"], places=2)
-        self.assertEqual(int(mkt_kpis["properties"]), 300)
+        self.assertAlmostEqual(mkt_kpis["occupancy"], float(latest_port["occupancy_pct"]), places=4)
+        self.assertAlmostEqual(mkt_kpis["revenue"], float(latest_port["total_rental_revenue"]), places=2)
+        self.assertAlmostEqual(mkt_kpis["noi"], float(latest_port["total_noi"]), places=2)
+        self.assertEqual(int(mkt_kpis["properties"]), int(latest_port["total_properties"]))
+        self.assertEqual(capex_summary["total_investment"], 50000.0)
+        self.assertEqual(capex_summary["total_count"], 5)
+        self.assertAlmostEqual(float(latest_port["total_noi"]), 280000.0, places=2)
 
     def test_property_filters_and_empty_match(self) -> None:
         df = pd.DataFrame(

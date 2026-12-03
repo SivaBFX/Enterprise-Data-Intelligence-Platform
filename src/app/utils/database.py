@@ -4,12 +4,17 @@ import os
 import re
 import time
 from typing import Any, Dict, Iterable, Optional
+from urllib.parse import urlparse
 
 import pandas as pd
 from databricks import sql
 from databricks.sdk.core import Config
 
 from utils.monitoring import record_event
+
+_OBO_REQUIRED_ERROR = (
+    "User OBO access token is required; Service Principal fallback is disabled."
+)
 
 _VALID_IDENTIFIER_RE = re.compile(r"^[A-Za-z0-9_`.-]+$")
 _VALID_COLUMN_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
@@ -41,15 +46,19 @@ def _extract_exc_metadata(exc: BaseException) -> Dict[str, str]:
     ctx = getattr(exc, "context", None)
     http_code = ""
     err_header = ""
+    no_retry_reason = ""
     if isinstance(ctx, dict):
         if ctx.get("http-code") is not None:
             http_code = str(ctx.get("http-code")).strip()
         if ctx.get("error-message"):
             err_header = str(ctx.get("error-message")).strip()
+        if ctx.get("no-retry-reason"):
+            no_retry_reason = str(ctx.get("no-retry-reason")).strip()
     return {
         "message": str(exc),
         "http_code": http_code,
         "error_message": err_header,
+        "no_retry_reason": no_retry_reason,
         "combined_lower": f"{exc} {http_code} {err_header}".lower(),
     }
 
@@ -171,13 +180,23 @@ def resolve_table_name(env_var: str, default_table: str) -> str:
     return _validate_table_identifier(configured or default_table)
 
 
-def get_connection(access_token: Optional[str] = None):
+def _extract_server_hostname(host: str) -> str:
+    """Extract clean workspace hostname from a URL or hostname string."""
+    cleaned = (host or "").strip()
+    parsed = urlparse(cleaned if "://" in cleaned else f"https://{cleaned}")
+    if parsed.netloc:
+        return parsed.netloc.strip().rstrip("/")
+    return cleaned.replace("https://", "").replace("http://", "").rstrip("/")
+
+
+def get_connection(
+    access_token: Optional[str] = None,
+    require_obo: bool = False,
+):
     """Create a Databricks SQL Warehouse connection using OBO user token or SDK auth."""
-    # Ensure Databricks host/token in st.secrets are propagated to os.environ for Databricks SDK
-    for secret_key in ("DATABRICKS_HOST", "DATABRICKS_TOKEN"):
-        s_val = _get_config_value(secret_key)
-        if s_val and secret_key not in os.environ:
-            os.environ[secret_key] = s_val
+    cleaned_token = (access_token or "").strip()
+    if require_obo and not cleaned_token:
+        raise PermissionError(_OBO_REQUIRED_ERROR)
 
     warehouse_id = _get_config_value("DATABRICKS_WAREHOUSE_ID")
     if not warehouse_id:
@@ -186,38 +205,68 @@ def get_connection(access_token: Optional[str] = None):
             "If running locally, set DATABRICKS_WAREHOUSE_ID in .streamlit/secrets.toml or your environment."
         )
 
+    if cleaned_token:
+        host = _get_config_value("DATABRICKS_HOST")
+        if not host:
+            try:
+                host = Config().host or ""
+            except Exception:
+                host = ""
+        if not host:
+            raise ValueError("Databricks workspace host is not configured.")
+
+        return sql.connect(
+            server_hostname=_extract_server_hostname(host),
+            http_path=f"/sql/1.0/warehouses/{warehouse_id}",
+            access_token=cleaned_token,
+        )
+
+    # Service Principal / SDK default path (unreachable when require_obo=True)
+    for secret_key in ("DATABRICKS_HOST", "DATABRICKS_TOKEN"):
+        s_val = _get_config_value(secret_key)
+        if s_val and secret_key not in os.environ:
+            os.environ[secret_key] = s_val
+
     cfg = Config()
     host = cfg.host or _get_config_value("DATABRICKS_HOST")
     if not host:
         raise ValueError("Databricks workspace host is not configured.")
 
-    server_hostname = host.replace("https://", "").replace("http://", "").rstrip("/")
-    http_path = f"/sql/1.0/warehouses/{warehouse_id}"
-
-    cleaned_token = (access_token or "").strip()
-    if cleaned_token:
-        return sql.connect(
-            server_hostname=server_hostname,
-            http_path=http_path,
-            access_token=cleaned_token,
-        )
-
     return sql.connect(
-        server_hostname=server_hostname,
-        http_path=http_path,
+        server_hostname=_extract_server_hostname(host),
+        http_path=f"/sql/1.0/warehouses/{warehouse_id}",
         credentials_provider=lambda: cfg.authenticate,
     )
 
 
-def run_query(sql_query: str, access_token: Optional[str] = None) -> pd.DataFrame:
+def run_query(
+    sql_query: str,
+    access_token: Optional[str] = None,
+    require_obo: bool = False,
+) -> pd.DataFrame:
     """Execute a validated read-only SQL statement and record latency telemetry."""
     safe_sql = validate_read_only_sql(sql_query)
     started = time.perf_counter()
     target_preview = safe_sql.split()[0].upper()
     cleaned_token = (access_token or "").strip() or None
+    if require_obo and not cleaned_token:
+        record_event(
+            category="sql",
+            target=target_preview,
+            status="error",
+            duration_ms=0.0,
+            detail="PermissionError auth=obo_missing",
+        )
+        raise PermissionError(_OBO_REQUIRED_ERROR)
+
     auth_mode = "obo" if cleaned_token else "sp"
     try:
-        conn = get_connection(access_token=cleaned_token) if cleaned_token else get_connection()
+        if require_obo:
+            conn = get_connection(access_token=cleaned_token, require_obo=True)
+        elif cleaned_token:
+            conn = get_connection(access_token=cleaned_token)
+        else:
+            conn = get_connection()
         with conn as connection:
             with connection.cursor() as cursor:
                 cursor.execute(safe_sql)
@@ -239,12 +288,19 @@ def run_query(sql_query: str, access_token: Optional[str] = None) -> pd.DataFram
         return df
     except Exception as exc:
         elapsed_ms = (time.perf_counter() - started) * 1000.0
+        meta = _extract_exc_metadata(exc)
+        extra_parts = []
+        if meta["http_code"]:
+            extra_parts.append(f"http={meta['http_code']}")
+        if meta["no_retry_reason"]:
+            extra_parts.append(f"reason={meta['no_retry_reason'][:48]}")
+        suffix = f" {' '.join(extra_parts)}" if extra_parts else ""
         record_event(
             category="sql",
             target=target_preview,
             status="error",
             duration_ms=elapsed_ms,
-            detail=f"{type(exc).__name__} auth={auth_mode}",
+            detail=f"{type(exc).__name__} auth={auth_mode}{suffix}",
         )
         raise
 
@@ -254,8 +310,13 @@ def query_table(
     limit: int = 10,
     columns: Optional[Iterable[str]] = None,
     access_token: Optional[str] = None,
+    require_obo: bool = False,
 ) -> pd.DataFrame:
     """Query rows from a Unity Catalog table up to the requested positive limit."""
+    cleaned_token = (access_token or "").strip() or None
+    if require_obo and not cleaned_token:
+        raise PermissionError(_OBO_REQUIRED_ERROR)
+
     safe_table = _validate_table_identifier(table_name)
     safe_limit = max(1, int(limit))
     if columns is not None:
@@ -266,17 +327,27 @@ def query_table(
     else:
         select_clause = "*"
     sql_stmt = f"SELECT {select_clause} FROM {safe_table} LIMIT {safe_limit}"
-    return run_query(sql_stmt, access_token=access_token) if access_token else run_query(sql_stmt)
+    if require_obo:
+        return run_query(sql_stmt, access_token=cleaned_token, require_obo=True)
+    return run_query(sql_stmt, access_token=cleaned_token) if cleaned_token else run_query(sql_stmt)
 
 
 def get_table_row_count(
-    table_name: str, access_token: Optional[str] = None
+    table_name: str,
+    access_token: Optional[str] = None,
+    require_obo: bool = False,
 ) -> Optional[int]:
     """Return total row count for a table, or None if unavailable."""
+    cleaned_token = (access_token or "").strip() or None
+    if require_obo and not cleaned_token:
+        return None
     try:
         safe_table = _validate_table_identifier(table_name)
         sql_stmt = f"SELECT COUNT(*) AS row_count FROM {safe_table}"
-        df = run_query(sql_stmt, access_token=access_token) if access_token else run_query(sql_stmt)
+        if require_obo:
+            df = run_query(sql_stmt, access_token=cleaned_token, require_obo=True)
+        else:
+            df = run_query(sql_stmt, access_token=cleaned_token) if cleaned_token else run_query(sql_stmt)
         if df.empty:
             return None
         return int(df.iloc[0]["row_count"])
@@ -285,17 +356,27 @@ def get_table_row_count(
 
 
 def get_table_freshness(
-    table_name: str, access_token: Optional[str] = None
+    table_name: str,
+    access_token: Optional[str] = None,
+    require_obo: bool = False,
 ) -> Dict[str, Any]:
     """Inspect latest Delta Lake commit metadata via DESCRIBE HISTORY."""
+    cleaned_token = (access_token or "").strip() or None
+    if require_obo and not cleaned_token:
+        return {
+            "status": "unavailable",
+            "table": table_name,
+            "reason": _OBO_REQUIRED_ERROR,
+        }
     try:
         safe_table = _validate_table_identifier(table_name)
         sql_stmt = f"DESCRIBE HISTORY {safe_table} LIMIT 1"
-        history_df = (
-            run_query(sql_stmt, access_token=access_token)
-            if access_token
-            else run_query(sql_stmt)
-        )
+        if require_obo:
+            history_df = run_query(sql_stmt, access_token=cleaned_token, require_obo=True)
+        elif cleaned_token:
+            history_df = run_query(sql_stmt, access_token=cleaned_token)
+        else:
+            history_df = run_query(sql_stmt)
         if history_df.empty:
             return {"status": "unavailable", "table": safe_table}
 
