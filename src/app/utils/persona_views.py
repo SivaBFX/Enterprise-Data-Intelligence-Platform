@@ -2108,7 +2108,7 @@ def render_decision_inspection_drawer(
                         "Inspecting" if is_active else "Select Queue",
                         key=f"decision_select_{persona.key}_{idx}",
                         type="primary" if is_active else "secondary",
-                        use_container_width=True,
+                        width="stretch",
                     ):
                         st.session_state[state_key] = idx
                         st.rerun()
@@ -2151,7 +2151,7 @@ def render_decision_inspection_drawer(
                         "Ask Genie for Brief",
                         key=f"decision_ask_genie_{persona.key}",
                         type="primary",
-                        use_container_width=True,
+                        width="stretch",
                     ):
                         if genie_prompt:
                             st.session_state["genie_home_pending"] = genie_prompt
@@ -2166,7 +2166,7 @@ def render_decision_inspection_drawer(
                 if isinstance(supporting_df, pd.DataFrame) and not supporting_df.empty:
                     st.dataframe(
                         supporting_df,
-                        use_container_width=True,
+                        width="stretch",
                         hide_index=True,
                     )
                 else:
@@ -2339,8 +2339,8 @@ def _render_dataset_registry_card(
                     "Freshness": freshness_str,
                 }
             )
-        st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
-        if st.button("Refresh Authorized Data", key=refresh_key, use_container_width=True):
+        st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True)
+        if st.button("Refresh Authorized Data", key=refresh_key, width="stretch"):
             for fn in clear_fns:
                 if hasattr(fn, "clear"):
                     fn.clear()

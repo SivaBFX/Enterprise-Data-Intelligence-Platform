@@ -83,28 +83,32 @@ class TestNavigationAndAgents(unittest.TestCase):
         full_css = "\n".join(st_stub.captured_markdown)
         self.assertIn("div[data-testid=\"stMetricValue\"]", full_css)
         self.assertIn("overflow: visible !important", full_css)
-        self.assertIn("padding-top: 4.5rem !important", full_css)
+        self.assertIn("padding-top: 4.25rem !important", full_css)
         self.assertIn("div[data-testid=\"stHorizontalBlock\"]", full_css)
         self.assertIn("align-items: stretch !important", full_css)
 
     def test_design_tokens_and_sidebar_spec(self) -> None:
-        """Verify global enterprise design tokens and sidebar dimensions."""
+        """Verify consolidated EDIP design tokens and sidebar dimensions."""
         st_stub.captured_markdown.clear()
         ui.apply_theme()
         full_css = "\n".join(st_stub.captured_markdown)
-        self.assertIn("--saas-bg: #F7F9FC", full_css)
-        self.assertIn("--saas-sidebar: #172536", full_css)
-        self.assertIn("--saas-green: #0F9D83", full_css)
-        self.assertIn("--saas-text-primary: #172B4D", full_css)
-        self.assertIn("--saas-text-secondary: #64748B", full_css)
-        self.assertIn("--saas-text-muted: #94A3B8", full_css)
-        self.assertIn("--saas-border: #E2E8F0", full_css)
+        self.assertIn("--edip-canvas: #F6F8FB", full_css)
+        self.assertIn("--edip-brand: #0F9D83", full_css)
+        self.assertIn("--edip-brand-hover: #0C806A", full_css)
+        self.assertIn("--edip-brand-soft: #E6F7F3", full_css)
+        self.assertIn("--edip-ink: #16233A", full_css)
+        self.assertIn("--edip-secondary: #5B6B7F", full_css)
+        self.assertIn("--edip-muted: #8A99AB", full_css)
+        self.assertIn("--edip-border: #E4E9F0", full_css)
         self.assertIn("min-width: 250px !important", full_css)
         self.assertIn("key*=\"genie_suggest\"", full_css)
         self.assertIn("key*=\"persona_btn_\"", full_css)
         self.assertIn("key*=\"top_sync_\"", full_css)
         self.assertIn(".ai-decision-card", full_css)
         self.assertIn(".ai-kpi-circle-icon", full_css)
+        # Legacy duplicate token namespaces are fully retired from the live theme.
+        self.assertNotIn("--saas-", full_css)
+        self.assertNotIn("--ai-", full_css)
 
     def test_kpi_card_circle_icon_and_footer(self) -> None:
         """Verify KPI card renders circular teal icon chip in footer."""
@@ -137,34 +141,28 @@ class TestNavigationAndAgents(unittest.TestCase):
         self.assertIn("SM", top_html)
 
     def test_minimal_light_theme_and_font_sizes(self) -> None:
-        """Verify minimal light theme, pastel KPI tints, and restrained font sizing rules."""
+        """Verify light minimal theme, token-based styling, and restrained font sizing rules."""
         st_stub.captured_markdown.clear()
         ui.apply_theme()
         full_css = "\n".join(st_stub.captured_markdown)
-        # Light sidebar
+        # Light sidebar on tokenized surface
         self.assertIn('section[data-testid="stSidebar"]', full_css)
-        self.assertIn("background-color: #FFFFFF !important", full_css)
-        self.assertIn("border-right: 1px solid #EAECF0 !important", full_css)
-        # Soft mint active capsule
-        self.assertIn("#D1FAE5", full_css)
-        self.assertIn("#A7F3D0", full_css)
-        self.assertIn("#065F46", full_css)
-        # 4 Pastel KPI Card Tints
-        self.assertIn("#FAF5FF", full_css)  # Lavender
-        self.assertIn("#ECFDF5", full_css)  # Mint
-        self.assertIn("#EFF6FF", full_css)  # Soft Blue
-        self.assertIn("#FFF1F2", full_css)  # Coral
+        self.assertIn("background-color: var(--edip-surface) !important", full_css)
+        self.assertIn("border-right: 1px solid var(--edip-border) !important", full_css)
+        # Brand-tinted active capsule for the current page
+        self.assertIn("var(--edip-brand-soft)", full_css)
+        self.assertIn("var(--edip-brand-border)", full_css)
+        self.assertIn("var(--edip-brand-hover)", full_css)
         # Restrained font sizing hierarchy
         self.assertIn(".ai-page-title", full_css)
-        self.assertIn("font-size: 1.35rem", full_css)
+        self.assertIn("font-size: 1.32rem", full_css)
         self.assertIn(".ai-section-title", full_css)
-        self.assertIn("font-size: 0.92rem", full_css)
-        # Left-aligned sidebar navigation tabs
-        self.assertIn("justify-content: flex-start !important", full_css)
-        self.assertIn("text-align: left !important", full_css)
-        # Compact, minimal button sizing
-        self.assertIn("min-height: 30px !important", full_css)
-        self.assertIn("min-height: 25px !important", full_css)
+        self.assertIn("font-size: 0.95rem", full_css)
+        # Pill-shaped utility buttons and chips
+        self.assertIn("border-radius: 999px !important", full_css)
+        # Legacy pastel KPI tint cycling is retired in the premium redesign
+        self.assertNotIn("#FAF5FF", full_css)
+        self.assertNotIn("#FFF1F2", full_css)
 
 
 if __name__ == "__main__":

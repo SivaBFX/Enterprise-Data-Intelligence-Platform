@@ -390,7 +390,7 @@ def render_genie_response(
         st.markdown(response.sql_description)
 
     if response.dataframe is not None and not response.dataframe.empty:
-        st.dataframe(response.dataframe, use_container_width=True, hide_index=True)
+        st.dataframe(response.dataframe, width="stretch", hide_index=True)
         csv_bytes = response.dataframe.to_csv(index=False).encode("utf-8")
         st.download_button(
             label="Download Results (CSV)",
@@ -415,7 +415,7 @@ def render_genie_response(
         f_cols = st.columns(min(len(response.suggested_questions), 3))
         for idx, (col, fq) in enumerate(zip(f_cols, response.suggested_questions[:3])):
             with col:
-                if st.button(fq, key=f"{key_prefix}_followup_{idx}", use_container_width=True):
+                if st.button(fq, key=f"{key_prefix}_followup_{idx}", width="stretch"):
                     return fq
 
     return None

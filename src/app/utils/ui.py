@@ -8,6 +8,7 @@ from typing import Any, Collection, Dict, Iterable, List, Mapping, Optional
 import pandas as pd
 import streamlit as st
 
+from utils.theme import get_theme_css
 # Backward compatibility wrappers for older Streamlit runtimes (e.g., Databricks Apps)
 # where st.button() does not accept the 'icon' keyword argument (added in Streamlit 1.38).
 _orig_st_button = st.button
@@ -19,6 +20,9 @@ def _safe_st_button(label: str, *args: Any, **kwargs: Any) -> bool:
     except TypeError as err:
         if "icon" in kwargs and "unexpected keyword argument 'icon'" in str(err):
             kwargs.pop("icon", None)
+            return _orig_st_button(label, *args, **kwargs)
+        if "width" in kwargs and "unexpected keyword argument 'width'" in str(err):
+            kwargs.pop("width", None)
             return _orig_st_button(label, *args, **kwargs)
         raise
 
@@ -158,9 +162,13 @@ def _render_html(markup: str) -> None:
 
 
 def apply_theme() -> None:
-    """Inject the Enterprise SaaS light theme stylesheet with zero header overlap."""
-    _render_html(
-        """
+    """Inject the consolidated EDIP design-system stylesheet (utils/theme.py)."""
+    _render_html(get_theme_css())
+
+
+# Legacy v1/v2 stylesheet retained verbatim below for visual diffing/reference;
+# superseded by utils/theme.py. Scheduled for removal in the Phase 5 cleanup.
+_LEGACY_THEME_CSS = """
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
 
@@ -2071,8 +2079,7 @@ section[data-testid="stSidebar"] .ai-nav-soon-tag {
     box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px rgba(15, 23, 42, 0.05) !important;
 }
 </style>
-        """
-    )
+"""
 
 
 def status_badge_html(label: str, tone: str = "neutral") -> str:
@@ -2223,7 +2230,7 @@ def render_top_navigation(
             with r1:
                 safe_key = "".join(ch if ch.isalnum() else "_" for ch in current_page)
                 sync_label = f"● {status_text} 🔄" if status_text else "● Live Sync 🔄"
-                if st.button(sync_label, key=f"top_sync_{safe_key}", use_container_width=True):
+                if st.button(sync_label, key=f"top_sync_{safe_key}", width="stretch"):
                     if hasattr(st, "cache_data") and hasattr(st.cache_data, "clear"):
                         st.cache_data.clear()
                     st.rerun()
@@ -2539,7 +2546,7 @@ def render_formatted_table(
     renamed = df[list(column_labels.keys())].rename(columns=column_labels)
     try:
         styled = renamed.style.format(formats)
-        st.dataframe(styled, use_container_width=True, hide_index=True)
+        st.dataframe(styled, width="stretch", hide_index=True)
     except (AttributeError, ImportError):
         formatted = renamed.copy()
         for col, fmt in formats.items():
@@ -2547,4 +2554,4 @@ def render_formatted_table(
                 formatted[col] = formatted[col].map(
                     lambda val: fmt.format(val) if pd.notna(val) else "—"
                 )
-        st.dataframe(formatted, use_container_width=True, hide_index=True)
+        st.dataframe(formatted, width="stretch", hide_index=True)

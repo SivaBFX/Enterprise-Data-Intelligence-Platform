@@ -98,7 +98,7 @@ def _render_authorized_hero_and_personas(
                         icon=persona.icon,
                         key=f"persona_btn_{role_slug}",
                         type="primary" if is_selected else "secondary",
-                        use_container_width=True,
+                        width="stretch",
                     ):
                         if active_persona is None or active_persona.key != persona.key:
                             st.session_state.pop("genie_last_response", None)
@@ -148,10 +148,10 @@ def render_genie_bar(
                 label_visibility="collapsed",
             )
         with ask_col:
-            if st.button("✦ Ask Genie", type="primary", use_container_width=True):
+            if st.button("✦ Ask Genie", type="primary", width="stretch"):
                 triggered_question = question_text
         with clear_col:
-            if st.button("↻ New Topic", key="home_clear_topic_btn", use_container_width=True):
+            if st.button("↻ New Topic", key="home_clear_topic_btn", width="stretch"):
                 st.session_state["genie_conversation_id"] = None
                 st.session_state["genie_last_response"] = None
                 st.session_state["genie_question_input"] = ""
@@ -172,16 +172,16 @@ def render_genie_bar(
                 unsafe_allow_html=True,
             )
         with sq_1:
-            if st.button(suggested[0], key="genie_suggest_0", use_container_width=True):
+            if st.button(suggested[0], key="genie_suggest_0", width="stretch"):
                 triggered_question = suggested[0]
         with sq_2:
-            if st.button(suggested[1], key="genie_suggest_1", use_container_width=True):
+            if st.button(suggested[1], key="genie_suggest_1", width="stretch"):
                 triggered_question = suggested[1]
         with sq_3:
-            if st.button(suggested[2], key="genie_suggest_2", use_container_width=True):
+            if st.button(suggested[2], key="genie_suggest_2", width="stretch"):
                 triggered_question = suggested[2]
         with sq_4:
-            if st.button(suggested[3], key="genie_suggest_3", use_container_width=True):
+            if st.button(suggested[3], key="genie_suggest_3", width="stretch"):
                 triggered_question = suggested[3]
 
         st.caption(

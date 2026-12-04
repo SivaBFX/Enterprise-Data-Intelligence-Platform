@@ -69,7 +69,7 @@ def _render_decisions_table(pairs: List[Tuple[Dict[str, Any], Dict[str, Any]]]) 
                 "Decided (UTC)": state.get("timestamp_utc") or "",
             }
         )
-    st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
+    st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True)
     for item, state in pairs[:5]:
         with st.expander(f"Timeline — {item.get('title', '')}"):
             for event in reversed(list(state.get("history") or [])):

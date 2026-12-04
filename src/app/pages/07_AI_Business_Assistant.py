@@ -69,7 +69,7 @@ def _render_genie_chat_tab(auth_ctx: AuthorizationContext) -> None:
                 cols = st.columns(len(questions))
                 for col, q in zip(cols, questions):
                     with col:
-                        if st.button(q, key=f"genie_btn_{abs(hash(q))}", use_container_width=True):
+                        if st.button(q, key=f"genie_btn_{abs(hash(q))}", width="stretch"):
                             st.session_state["genie_ws_active_q"] = q
 
         active_q = st.session_state.pop("genie_ws_active_q", None)
@@ -83,9 +83,9 @@ def _render_genie_chat_tab(auth_ctx: AuthorizationContext) -> None:
                 label_visibility="collapsed",
             )
         with ask_col:
-            ask_pressed = st.button("Ask Genie", type="primary", use_container_width=True)
+            ask_pressed = st.button("Ask Genie", type="primary", width="stretch")
         with clear_col:
-            if st.button("New Topic", key="assistant_clear_topic_btn", use_container_width=True):
+            if st.button("New Topic", key="assistant_clear_topic_btn", width="stretch"):
                 st.session_state["genie_ws_conversation_id"] = None
                 st.session_state["genie_ws_history"] = []
                 st.session_state["genie_ws_active_q"] = None
@@ -168,7 +168,7 @@ def _render_specialist_agents_tab(auth_ctx: AuthorizationContext) -> None:
                     "Selected" if is_active else f"Consult {spec.name.split()[0]}",
                     key=f"agent_sel_{spec.key}",
                     type="primary" if is_active else "secondary",
-                    use_container_width=True,
+                    width="stretch",
                 ):
                     st.session_state["selected_agent_key"] = spec.key
                     st.rerun()
@@ -196,7 +196,7 @@ def _render_specialist_agents_tab(auth_ctx: AuthorizationContext) -> None:
                 for f in res.findings:
                     st.markdown(f"- {f}")
             if res.evidence_df is not None and not res.evidence_df.empty:
-                st.dataframe(res.evidence_df, use_container_width=True, hide_index=True)
+                st.dataframe(res.evidence_df, width="stretch", hide_index=True)
             if res.trace_sql:
                 st.code(res.trace_sql, language="sql")
 

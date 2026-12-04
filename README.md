@@ -1,10 +1,6 @@
-<<<<<<< Updated upstream
-# Enterprise-Data-Intelligence-Platform
-End-to-end enterprise data intelligence platform built using Databricks, Unity Catalog, Delta Lake, PySpark, AI and analytics.
-=======
 # Enterprise Data Intelligence Platform
 
-An end-to-end enterprise data intelligence platform built with Databricks.
+An end-to-end enterprise data intelligence platform built with Databricks: ingestion, medallion architecture, governance, analytics, AI-powered business intelligence, and a governed approval workflow, delivered as a Databricks App.
 
 ## Project capabilities
 
@@ -19,7 +15,7 @@ An end-to-end enterprise data intelligence platform built with Databricks.
 
 ## Technology stack
 
-Databricks | Unity Catalog | Delta Lake | PySpark | SQL | GitHub | Python
+Databricks | Unity Catalog | Delta Lake | PySpark | SQL | Streamlit | GitHub | Python
 
 ## Project architecture
 
@@ -58,4 +54,3 @@ Currently in environment setup and development foundation phase.
 ## Environment
 
 Initial development uses Databricks Free Edition. Feature availability will be validated during implementation.
->>>>>>> Stashed changes
