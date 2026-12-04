@@ -886,6 +886,23 @@ div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] > div[data-te
 .ai-detail-sub {
     font-size: 0.83rem; color: var(--edip-secondary);
 }
+
+/* Q/A transcript rows (AI Business Assistant) */
+.ai-qa-head {
+    display: flex; align-items: center; gap: 10px;
+    margin-bottom: 12px; padding-bottom: 10px;
+    border-bottom: 1px solid var(--edip-border);
+}
+.ai-qa-avatar {
+    width: 28px; height: 28px; border-radius: 999px;
+    background: var(--edip-brand-soft); color: var(--edip-brand-hover);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 0.75rem; font-weight: 700; flex-shrink: 0;
+}
+.ai-qa-question {
+    font-size: 0.95rem; font-weight: 700; color: var(--edip-ink);
+    line-height: 1.35;
+}
 """
 
 

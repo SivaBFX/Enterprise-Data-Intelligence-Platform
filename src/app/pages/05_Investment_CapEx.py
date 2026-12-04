@@ -19,6 +19,7 @@ from utils.persona_views import (
     compute_capex_summary as _compute_capex_summary,
     load_capex_summary_dataset,
 )
+from utils.theme import CHART_COLORS
 from utils.ui import (
     apply_theme,
     chart_card,
@@ -150,7 +151,7 @@ def main() -> None:
                 badge_tone="success",
             ):
                 cat_spend = filtered.groupby("category")["total_capex_amount"].sum().sort_values(ascending=False)
-                st.bar_chart(cat_spend, color="#0F9D83")
+                st.bar_chart(cat_spend, color=CHART_COLORS["brand"])
 
         with cx2:
             with chart_card(
@@ -160,7 +161,7 @@ def main() -> None:
                 badge_tone="info",
             ):
                 mkt_capex = filtered.groupby("market_name")["total_capex_amount"].sum().sort_values(ascending=False)
-                st.bar_chart(mkt_capex, color="#3478C8")
+                st.bar_chart(mkt_capex, color=CHART_COLORS["info"])
 
         render_contextual_approval_section(
             auth_ctx,
