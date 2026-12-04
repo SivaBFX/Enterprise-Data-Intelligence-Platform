@@ -1,9 +1,11 @@
 """Databricks SQL Warehouse connectivity and Gold-layer query helpers."""
 
+import hashlib
 import os
 import re
+import threading
 import time
-from typing import Any, Dict, Iterable, Optional
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 from urllib.parse import urlparse
 
 import pandas as pd
@@ -18,6 +20,84 @@ _OBO_REQUIRED_ERROR = (
 
 _VALID_IDENTIFIER_RE = re.compile(r"^[A-Za-z0-9_`.-]+$")
 _VALID_COLUMN_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+# Reused connections are rebuilt after this age so rotated OBO tokens and
+# warehouse restarts do not strand stale sessions.
+_CONNECTION_MAX_AGE_SECONDS = 30 * 60
+_CONNECTION_CACHE: Dict[str, Dict[str, Any]] = {}
+_CONNECTION_CACHE_LOCK = threading.Lock()
+
+
+def _connection_cache_key(access_token: Optional[str]) -> str:
+    """Return a stable cache key per auth mode without storing raw tokens."""
+    cleaned = (access_token or "").strip()
+    if not cleaned:
+        return "sp"
+    return "obo:" + hashlib.sha256(cleaned.encode("utf-8")).hexdigest()
+
+
+def _evict_cached_connection(key: str) -> None:
+    """Remove (and best-effort close) a cached connection."""
+    with _CONNECTION_CACHE_LOCK:
+        entry = _CONNECTION_CACHE.pop(key, None)
+    if entry is not None:
+        try:
+            entry["connection"].close()
+        except Exception:
+            pass
+
+
+def get_cached_connection(
+    access_token: Optional[str], require_obo: bool = False
+) -> Tuple[Any, str]:
+    """Return a reusable SQL Warehouse connection keyed by auth mode and token.
+
+    Databricks Apps best practice: cache expensive operations in memory. Opening
+    a fresh connection per query pays a TLS + auth handshake each time, so
+    connections are reused across queries and rebuilt after a TTL so rotated
+    OBO tokens and warehouse restarts do not strand stale sessions. Expired
+    entries for other users are swept opportunistically on each access.
+    """
+    key = _connection_cache_key(access_token)
+    now = time.time()
+    expired: List[Dict[str, Any]] = []
+    with _CONNECTION_CACHE_LOCK:
+        entry = _CONNECTION_CACHE.get(key)
+        if entry and (now - entry["created_at"]) < _CONNECTION_MAX_AGE_SECONDS:
+            return entry["connection"], key
+        for stale_key, stale in list(_CONNECTION_CACHE.items()):
+            if (
+                stale_key != key
+                and (now - stale["created_at"]) >= _CONNECTION_MAX_AGE_SECONDS
+            ):
+                expired.append(_CONNECTION_CACHE.pop(stale_key))
+    for stale in expired:
+        try:
+            stale["connection"].close()
+        except Exception:
+            pass
+    conn = get_connection(access_token=access_token, require_obo=require_obo)
+    with _CONNECTION_CACHE_LOCK:
+        _CONNECTION_CACHE[key] = {"connection": conn, "created_at": now}
+    return conn, key
+
+
+def _execute_read_query(
+    conn: Any, sql_stmt: str, parameters: Optional[List[Any]] = None
+) -> pd.DataFrame:
+    """Execute one validated read-only statement on an existing connection."""
+    with conn.cursor() as cursor:
+        if parameters is not None:
+            cursor.execute(sql_stmt, parameters=parameters)
+        else:
+            cursor.execute(sql_stmt)
+        rows = cursor.fetchall()
+        columns = (
+            [column[0] for column in cursor.description]
+            if cursor.description
+            else []
+        )
+        return pd.DataFrame(rows, columns=columns)
 _READ_ONLY_PREFIX_RE = re.compile(r"^(SELECT|WITH|DESCRIBE|SHOW)\b", re.IGNORECASE)
 _FORBIDDEN_SQL_RE = re.compile(
     r"\b(DROP|DELETE|INSERT|UPDATE|ALTER|CREATE|TRUNCATE|MERGE|GRANT|REVOKE)\b",
@@ -240,10 +320,6 @@ def get_connection(
 
 
 _MUTATION_PREFIX_RE = re.compile(r"^(INSERT|MERGE)\b", re.IGNORECASE)
-_FORBIDDEN_SQL_RE = re.compile(
-    r"\b(DROP|DELETE|INSERT|UPDATE|ALTER|CREATE|TRUNCATE|MERGE|GRANT|REVOKE)\b",
-    re.IGNORECASE
-)
 _INSERT_FORBIDDEN_SQL_RE = re.compile(
     r"\b(DROP|DELETE|INSERT|UPDATE|ALTER|CREATE|TRUNCATE|MERGE|GRANT|REVOKE|SELECT)\b",
     re.IGNORECASE,
@@ -274,7 +350,9 @@ def validate_mutation_sql(
     if not allowed:
         raise ValueError("No mutation target tables are allow-listed.")
 
-    match = re.match(r"^(INSERT\s+INTO|MERGE\s+INTO)\s+([A-Za-z0-9_`.\-]+)", cleaned, re.IGNORECASE)
+    match = re.match(
+        r"^(INSERT\s+INTO|MERGE\s+INTO)\s+([A-Za-z0-9_`.\-]+)", cleaned, re.IGNORECASE
+    )
     if not match:
         raise ValueError("Mutation statement must target exactly one allow-listed table.")
     target = match.group(2).strip("`").lower()
@@ -312,25 +390,30 @@ def run_query(
 
     auth_mode = "obo" if cleaned_token else "sp"
     try:
-        if require_obo:
-            conn = get_connection(access_token=cleaned_token, require_obo=True)
-        elif cleaned_token:
-            conn = get_connection(access_token=cleaned_token)
-        else:
-            conn = get_connection()
-        with conn as connection:
-            with connection.cursor() as cursor:
-                if param_list is not None:
-                    cursor.execute(safe_sql, parameters=param_list)
-                else:
-                    cursor.execute(safe_sql)
-                rows = cursor.fetchall()
-                columns = (
-                    [column[0] for column in cursor.description]
-                    if cursor.description
-                    else []
-                )
-                df = pd.DataFrame(rows, columns=columns)
+        conn, cache_key = get_cached_connection(cleaned_token, require_obo)
+        try:
+            df = _execute_read_query(conn, safe_sql, param_list)
+        except Exception as first_exc:
+            # A stale cached connection (rotated OBO token, warehouse restart)
+            # fails before the warehouse responds. Evict it and retry once with
+            # a fresh connection, but raise authorization errors immediately:
+            # retrying with the same token cannot succeed.
+            _evict_cached_connection(cache_key)
+            if is_permission_denied_error(first_exc):
+                raise
+            conn = get_connection(
+                access_token=cleaned_token, require_obo=require_obo
+            )
+            try:
+                df = _execute_read_query(conn, safe_sql, param_list)
+            except Exception:
+                _evict_cached_connection(cache_key)
+                raise
+            with _CONNECTION_CACHE_LOCK:
+                _CONNECTION_CACHE[cache_key] = {
+                    "connection": conn,
+                    "created_at": time.time(),
+                }
         elapsed_ms = (time.perf_counter() - started) * 1000.0
         record_event(
             category="sql",
@@ -368,16 +451,23 @@ def run_mutation(
     """Execute a validated, parameterized write restricted to the approval governance tables.
 
     Returns the number of affected rows. Fails closed on any validation or
-    connection error, recording telemetry either way.
+    connection error, recording telemetry either way. Mutations deliberately use
+    a short-lived dedicated connection rather than the read connection cache.
     """
     safe_sql = validate_mutation_sql(sql_query, allowed_tables)
     param_list = list(parameters)
     if not param_list:
-        raise ValueError("Mutation statements must bind parameters; empty parameter lists are rejected.")
+        raise ValueError(
+            "Mutation statements must bind parameters; empty parameter lists are rejected."
+        )
     target_preview = safe_sql.split()[0].upper()
     started = time.perf_counter()
     try:
-        conn = get_connection(access_token=access_token) if access_token else get_connection()
+        conn = (
+            get_connection(access_token=access_token)
+            if access_token
+            else get_connection()
+        )
         with conn as connection:
             with connection.cursor() as cursor:
                 cursor.execute(safe_sql, parameters=param_list)
