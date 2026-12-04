@@ -162,6 +162,9 @@ def apply_theme() -> None:
     _render_html(
         """
 <style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+
+/* Inter is the primary enterprise typeface; system stack is the graceful fallback. */
 :root {
     --saas-sidebar: #172536;
     --saas-sidebar-border: #223348;
@@ -1894,6 +1897,178 @@ hr {
     .ai-kpi-grid {
         grid-template-columns: 1fr;
     }
+}
+
+/* ==========================================================================
+   EXECUTIVE REFINEMENT LAYER (2026 dev redesign)
+   Appended last so equal-specificity !important rules win: dark executive
+   navigation rail, tabular numerals, elevated cards, refined controls.
+   ========================================================================== */
+
+/* --- Dark executive navigation rail --- */
+section[data-testid="stSidebar"] {
+    background-color: #0E1A2B !important;
+    border-right: 1px solid #1C2B41 !important;
+}
+section[data-testid="stSidebar"] > div,
+section[data-testid="stSidebar"] div[data-testid="stSidebarContent"],
+section[data-testid="stSidebar"] div[data-testid="stSidebarUserContent"] {
+    background-color: #0E1A2B !important;
+}
+header[data-testid="stSidebarHeader"],
+div[data-testid="stSidebarHeader"] {
+    background-color: #0E1A2B !important;
+}
+section[data-testid="stSidebar"] div[data-testid="stSidebarCollapseButton"] button {
+    color: #7E93AB !important;
+}
+.saas-sidebar-brand {
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+}
+.saas-brand-title {
+    color: #F4F8FB !important;
+}
+.saas-brand-subtitle {
+    color: #5EEAD4 !important;
+}
+.saas-nav-group-label {
+    color: rgba(214, 226, 240, 0.42) !important;
+}
+section[data-testid="stSidebar"] div[data-testid="stPageLink"] a {
+    background-color: rgba(255, 255, 255, 0.015) !important;
+    border: 1px solid transparent !important;
+}
+section[data-testid="stSidebar"] div[data-testid="stPageLink"] a p,
+section[data-testid="stSidebar"] div[data-testid="stPageLink"] a span {
+    color: #A9BACC !important;
+}
+section[data-testid="stSidebar"] div[data-testid="stPageLink"] a:hover {
+    background-color: rgba(255, 255, 255, 0.06) !important;
+    border-color: rgba(255, 255, 255, 0.06) !important;
+}
+section[data-testid="stSidebar"] div[data-testid="stPageLink"] a:hover p,
+section[data-testid="stSidebar"] div[data-testid="stPageLink"] a:hover span {
+    color: #FFFFFF !important;
+}
+section[data-testid="stSidebar"] div[data-testid="stPageLink"] a[aria-current="page"] {
+    background-color: rgba(15, 157, 131, 0.16) !important;
+    border: 1px solid rgba(94, 234, 212, 0.35) !important;
+}
+section[data-testid="stSidebar"] div[data-testid="stPageLink"] a[aria-current="page"] p,
+section[data-testid="stSidebar"] div[data-testid="stPageLink"] a[aria-current="page"] span {
+    color: #6EE7C7 !important;
+    font-weight: 650 !important;
+}
+.saas-sidebar-footer {
+    border-top: 1px solid rgba(255, 255, 255, 0.08) !important;
+}
+.saas-sidebar-tagline {
+    color: #A9BACC !important;
+}
+section[data-testid="stSidebar"] .ai-nav-pill-planned {
+    background: rgba(255, 255, 255, 0.045) !important;
+    border-color: rgba(255, 255, 255, 0.09) !important;
+    color: #8FA3B8 !important;
+}
+section[data-testid="stSidebar"] .ai-nav-soon-tag {
+    background: rgba(255, 255, 255, 0.08) !important;
+    color: #7E93AB !important;
+}
+
+/* --- Crisp numeric typography across every data surface --- */
+.ai-kpi-value,
+.ai-badge,
+.ai-period-pill,
+.stApp table,
+.stApp [data-testid="stDataFrame"] {
+    font-variant-numeric: tabular-nums !important;
+    font-feature-settings: "tnum" 1 !important;
+}
+
+/* --- Elevated KPI cards with hover lift --- */
+.ai-kpi-card {
+    border: 1px solid #E8EDF3 !important;
+    border-radius: 12px !important;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px rgba(15, 23, 42, 0.05) !important;
+    transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease !important;
+}
+.ai-kpi-card:hover {
+    transform: translateY(-2px) !important;
+    box-shadow: 0 2px 4px rgba(15, 23, 42, 0.05), 0 14px 34px rgba(15, 23, 42, 0.10) !important;
+    border-color: #D6E0EC !important;
+}
+.ai-kpi-value {
+    letter-spacing: -0.015em !important;
+}
+
+/* --- Refined page + section headers --- */
+.ai-page-header {
+    border-bottom: 1px solid #E8EDF3 !important;
+    padding-bottom: 0.85rem !important;
+    margin-bottom: 1.1rem !important;
+}
+.ai-section-title {
+    letter-spacing: -0.01em !important;
+}
+
+/* --- Buttons: primary mint, secondary ghost --- */
+.stApp div.stButton > button {
+    border-radius: 8px !important;
+    font-weight: 600 !important;
+    border: 1px solid #E2E8F0 !important;
+    box-shadow: none !important;
+    transition: all 0.15s ease !important;
+}
+.stApp div.stButton > button:hover {
+    border-color: #A7F3D0 !important;
+    background-color: #F0FDF9 !important;
+}
+.stApp div.stButton > button[kind="primary"],
+.stApp button[data-testid="stBaseButton-primary"] {
+    background-color: #0F9D83 !important;
+    color: #FFFFFF !important;
+    border: 1px solid #0C806A !important;
+}
+.stApp div.stButton > button[kind="primary"]:hover,
+.stApp button[data-testid="stBaseButton-primary"]:hover {
+    background-color: #0C806A !important;
+    border-color: #0A6B59 !important;
+}
+
+/* --- Inputs: crisp focus ring --- */
+.stApp div[data-testid="stTextInput"] input,
+.stApp div[data-testid="stNumberInput"] input {
+    border-radius: 8px !important;
+}
+.stApp div[data-testid="stSelectbox"]:focus-within,
+.stApp div[data-testid="stTextInput"]:focus-within,
+.stApp div[data-testid="stNumberInput"]:focus-within {
+    outline: none !important;
+    box-shadow: 0 0 0 3px rgba(15, 157, 131, 0.14) !important;
+    border-radius: 8px !important;
+}
+
+/* --- Data grids & tables --- */
+.stApp [data-testid="stDataFrame"] {
+    border: 1px solid #E8EDF3 !important;
+    border-radius: 10px !important;
+}
+.stApp table {
+    border-collapse: collapse !important;
+}
+.stApp thead th {
+    font-size: 0.70rem !important;
+    text-transform: uppercase !important;
+    letter-spacing: 0.06em !important;
+    color: #64748B !important;
+    font-weight: 700 !important;
+}
+
+/* --- Insight + decision cards polish --- */
+.ai-insight-card,
+.ai-decision-card {
+    border-radius: 12px !important;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px rgba(15, 23, 42, 0.05) !important;
 }
 </style>
         """
