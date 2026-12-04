@@ -86,8 +86,8 @@ class TestNavigationAndAgents(unittest.TestCase):
         self.assertIn("padding-top: 3.5rem !important", full_css)
         self.assertIn("div[data-testid=\"stHorizontalBlock\"]", full_css)
         self.assertIn("align-items: stretch !important", full_css)
-        # Compact layout: slightly tighter vertical rhythm than Streamlit's 1rem default.
-        self.assertIn('div[data-testid="stVerticalBlock"] { gap: 0.8rem !important; }', full_css)
+        # Compact layout: tighter vertical rhythm than Streamlit's 1rem default.
+        self.assertIn('div[data-testid="stVerticalBlock"] { gap: 0.6rem !important; }', full_css)
 
     def test_design_tokens_and_sidebar_spec(self) -> None:
         """Verify consolidated EDIP design tokens and sidebar dimensions."""
