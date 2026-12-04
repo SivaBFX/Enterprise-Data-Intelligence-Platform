@@ -8,6 +8,7 @@ from typing import Any, Collection, Dict, List, Optional, Tuple
 import pandas as pd
 import streamlit as st
 
+from utils import approval_store
 from utils.authorization import AuthorizationContext, PERSONA_BY_KEY, PersonaSpec
 from utils.database import (
     coerce_numeric,
@@ -2165,6 +2166,262 @@ def render_decision_inspection_drawer(
                     st.caption("No supporting Gold records flagged for this decision queue.")
 
 
+# ---------------------------------------------------------------------------
+# Actionable Decision Queue — inline sign-off on rule-based proposals
+# ---------------------------------------------------------------------------
+
+# Reviewer roles offered on each decision card, keyed by persona.
+_DECISION_REVIEW_ROLES: Dict[str, List[str]] = {
+    "portfolio_exec": ["Portfolio Executive", "Sales head", "Finance Partner"],
+    "market_operations": ["Market Ops Lead", "Sales head", "Regional Head"],
+    "asset_manager": ["Asset Manager", "Sales head", "Leasing Director"],
+    "maintenance_capex": ["Maintenance & CapEx Lead", "Operations Head", "Portfolio Executive"],
+}
+
+_DECISION_TO_STATUS = {
+    "approve": "approved",
+    "reject": "rejected",
+    "defer": "deferred",
+}
+
+
+def _resolved_decision_slot(persona_key: str) -> str:
+    """Session-state key holding the persona's decision ids resolved this session."""
+    return f"resolved_decision_ids_{persona_key}"
+
+
+def resolved_decision_ids(persona_key: str) -> set:
+    """Return (and lazily create) the session set of resolved decision ids."""
+    return st.session_state.setdefault(_resolved_decision_slot(persona_key), set())
+
+
+def filter_resolved_decisions(
+    persona_key: str,
+    decision_items: Optional[List[Dict[str, Any]]],
+) -> List[Dict[str, Any]]:
+    """Drop decision items already approved/rejected/deferred in this session."""
+    resolved = resolved_decision_ids(persona_key)
+    if not resolved:
+        return list(decision_items or [])
+    return [
+        item
+        for item in list(decision_items or [])
+        if str(item.get("id")) not in resolved
+    ]
+
+
+def _log_decision_action(
+    auth_ctx: AuthorizationContext,
+    persona: PersonaSpec,
+    item: Dict[str, Any],
+    action: str,
+    role: str,
+    review_date: Any,
+    comment: str,
+) -> bool:
+    """Append one decision-queue sign-off to the shared approval audit log.
+
+    Uses domain ``decision_queue`` in ``utils.approval_store`` — an audit trail
+    only. This never creates or mutates the multi-stage approval workflow
+    requests governed by ``utils.approvals`` (strict placement contract).
+    Returns True when the event was persisted.
+    """
+    item_id = str(item.get("id") or "decision")
+    date_txt = (
+        review_date.strftime("%d-%m-%Y")
+        if hasattr(review_date, "strftime")
+        else str(review_date or "n/a")
+    )
+    try:
+        approval_store.append_event(
+            {
+                "request_id": f"decision_queue::{item_id}",
+                "domain": "decision_queue",
+                "action": action,
+                "actor_id": str(auth_ctx.identity.cache_key or "anonymous"),
+                "actor_persona": persona.key,
+                "actor_name": str(role or persona.display_name),
+                "from_status": "proposed",
+                "to_status": _DECISION_TO_STATUS.get(action, action),
+                "stage_key": "decision_queue",
+                "comment": f"review_by={date_txt}; {comment}".strip("; ")[:500],
+            }
+        )
+    except Exception as exc:
+        record_event(
+            category="decision_queue",
+            target=item_id,
+            status="error",
+            duration_ms=0.0,
+            detail=f"action={action} error={type(exc).__name__}",
+        )
+        st.warning("Decision could not be persisted to the audit store — it stays open.")
+        return False
+    record_event(
+        category="decision_queue",
+        target=item_id,
+        status="ok",
+        duration_ms=0.0,
+        detail=f"action={action} role={role}",
+    )
+    return True
+
+
+def render_decision_queue(
+    auth_ctx: AuthorizationContext,
+    decision_items: Optional[List[Dict[str, Any]]],
+) -> None:
+    """Render the actionable Decision Queue for the active persona.
+
+    Each card carries an ``Action needed`` badge and proposal source, the
+    decision title and explanation, the proposed action and its impact, then a
+    sign-off footer (reviewing role, review-by date, comment) with Approve /
+    Reject / Defer and an ``Ask Genie why`` handoff. Approving, rejecting, or
+    deferring logs the decision to the shared approval audit store and removes
+    the card for the rest of the session.
+    """
+    if (
+        not auth_ctx.is_authorized
+        or auth_ctx.active_persona is None
+        or auth_ctx.active_persona not in auth_ctx.authorized_personas
+    ):
+        return
+
+    persona = auth_ctx.active_persona
+    items = [
+        item
+        for item in filter_resolved_decisions(persona.key, decision_items)
+        if bool(item.get("is_actionable", False))
+    ]
+
+    render_section_header(
+        title="Decision Queue",
+        subtitle=(
+            "Rule-based proposals from your authorized Gold tables — "
+            "sign off, defer with a review date, or ask Genie why."
+        ),
+        badge=f"{len(items)} action needed" if items else "All clear",
+        badge_tone="danger" if items else "success",
+    )
+    if not items:
+        return
+
+    resolved = resolved_decision_ids(persona.key)
+    roles = _DECISION_REVIEW_ROLES.get(persona.key, [persona.display_name, "Sales head"])
+
+    for idx, item in enumerate(items):
+        item_id = str(item.get("id") or f"decision_{idx}")
+        tone = str(item.get("tone") or "warning")
+        with st.container(border=True):
+            badges_html = (
+                f'{status_badge_html("Action needed", tone="danger")} '
+                f'{status_badge_html(str(item.get("badge_1", "Rule-based")), tone="neutral")}'
+            )
+            extra_badge = str(item.get("badge_2") or "").strip()
+            if extra_badge:
+                badges_html += f' {status_badge_html(extra_badge, tone=tone)}'
+            st.markdown(
+                f'<div style="display:flex;align-items:center;gap:6px;margin-bottom:2px;">{badges_html}</div>'
+                f'<div class="ai-micro-label">Proposed by {html.escape(str(item.get("owner") or persona.full_title))} · rule-based</div>',
+                unsafe_allow_html=True,
+            )
+            st.markdown(
+                f'<div class="ai-queue-title">{html.escape(str(item.get("title", "")))}</div>'
+                f'<div class="ai-queue-sub">{html.escape(str(item.get("summary", "")))}</div>',
+                unsafe_allow_html=True,
+            )
+
+            action_col, impact_col = st.columns([1.6, 1])
+            with action_col:
+                st.markdown(
+                    '<div class="ai-stat-tile">'
+                    '<div class="ai-stat-tile-label">Proposed Action</div>'
+                    f'<div class="ai-stat-tile-value" style="font-size:0.92rem;font-weight:600;">{html.escape(str(item.get("guardrail") or "—"))}</div>'
+                    "</div>",
+                    unsafe_allow_html=True,
+                )
+            with impact_col:
+                st.markdown(
+                    '<div class="ai-stat-tile">'
+                    '<div class="ai-stat-tile-label">Impact</div>'
+                    f'<div class="ai-stat-tile-value">{html.escape(str(item.get("impact") or "—"))}</div>'
+                    "</div>",
+                    unsafe_allow_html=True,
+                )
+
+            role_col, date_col, comment_col = st.columns([1.1, 0.9, 1.6])
+            with role_col:
+                role = st.selectbox(
+                    "Decision owner",
+                    roles,
+                    key=f"dq_role_{persona.key}_{item_id}",
+                )
+            with date_col:
+                review_date = st.date_input(
+                    "Review by",
+                    value="today",
+                    format="DD/MM/YYYY",
+                    key=f"dq_date_{persona.key}_{item_id}",
+                )
+            with comment_col:
+                comment = st.text_input(
+                    "Approver comment",
+                    placeholder="Optional context for the audit trail",
+                    key=f"dq_comment_{persona.key}_{item_id}",
+                )
+
+            approve_col, reject_col, defer_col, genie_col = st.columns([1, 1, 1, 1.5])
+            with approve_col:
+                approve_clicked = st.button(
+                    "Approve",
+                    key=f"dq_approve_{persona.key}_{item_id}",
+                    type="primary",
+                    width="stretch",
+                )
+            with reject_col:
+                reject_clicked = st.button(
+                    "Reject",
+                    key=f"dq_reject_{persona.key}_{item_id}",
+                    width="stretch",
+                )
+            with defer_col:
+                defer_clicked = st.button(
+                    "Defer",
+                    key=f"dq_defer_{persona.key}_{item_id}",
+                    width="stretch",
+                )
+            with genie_col:
+                genie_clicked = st.button(
+                    "Ask Genie why",
+                    key=f"dq_genie_{persona.key}_{item_id}",
+                    width="stretch",
+                )
+
+            action = None
+            if approve_clicked:
+                action = "approve"
+            elif reject_clicked:
+                if not str(comment or "").strip():
+                    st.warning("Add an approver comment when rejecting a proposal.")
+                else:
+                    action = "reject"
+            elif defer_clicked:
+                action = "defer"
+
+            if action is not None:
+                if _log_decision_action(auth_ctx, persona, item, action, role, review_date, comment):
+                    resolved.add(item_id)
+                    verb = _DECISION_TO_STATUS.get(action, action)
+                    st.toast(f"Decision {verb} — logged to the approval audit trail.")
+                    st.rerun()
+
+            if genie_clicked:
+                genie_prompt = str(item.get("genie_prompt") or "").strip()
+                if genie_prompt:
+                    st.session_state["genie_home_pending"] = genie_prompt
+                    st.rerun()
+
+
 def render_persona_platform_tiles(
     auth_ctx: AuthorizationContext,
     dataset_rows: Optional[List[Tuple[str, Dict[str, Any]]]] = None,
@@ -2816,7 +3073,15 @@ def prepare_persona_decision_state(auth_ctx: AuthorizationContext) -> Dict[str, 
             "actionable_count": None,
             "any_usable": False,
         }
-    return builder(auth_ctx)
+    state = builder(auth_ctx)
+    resolved = resolved_decision_ids(auth_ctx.active_persona.key)
+    if resolved:
+        remaining = filter_resolved_decisions(
+            auth_ctx.active_persona.key, state.get("decision_items")
+        )
+        state["decision_items"] = remaining
+        state["actionable_count"] = count_actionable_decisions(remaining)
+    return state
 
 
 def _stash_persona_handoff(auth_ctx: AuthorizationContext, state: Dict[str, Any]) -> None:
@@ -2996,6 +3261,7 @@ def render_portfolio_executive(auth_ctx: AuthorizationContext) -> None:
             },
         ]
     _render_three_col_decision_brief(brief_cards)
+    render_decision_queue(auth_ctx, decision_items)
     render_decision_inspection_drawer(auth_ctx, decision_items)
 
     if mkt_res.get("error"):
@@ -3251,6 +3517,7 @@ def render_market_operations(auth_ctx: AuthorizationContext) -> None:
             ]
         )
 
+    render_decision_queue(auth_ctx, decision_items)
     render_decision_inspection_drawer(auth_ctx, decision_items)
 
     render_section_header(
@@ -3508,6 +3775,7 @@ def render_asset_manager(auth_ctx: AuthorizationContext) -> None:
             },
         ]
     )
+    render_decision_queue(auth_ctx, decision_items)
     render_decision_inspection_drawer(auth_ctx, decision_items)
 
     render_top_and_underperforming_properties(filtered)
@@ -3748,6 +4016,7 @@ def render_maintenance_capex(auth_ctx: AuthorizationContext) -> None:
             },
         ]
     )
+    render_decision_queue(auth_ctx, decision_items)
     render_decision_inspection_drawer(auth_ctx, decision_items)
 
     if not filtered_maint.empty:
