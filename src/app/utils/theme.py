@@ -29,13 +29,31 @@ TOKENS: Dict[str, str] = {
     "surface-subtle": "#F8FAFC",
     "border": "#E4E9F0",
     "border-strong": "#CDD6E1",
-    # Semantic (kept aligned with ui.TONE_STYLES)
+    # Semantic (single source for ui.TONE_STYLES)
     "success": "#15803D",
     "warning": "#D97706",
     "warning-text": "#B45309",
     "danger": "#DC2626",
     "info": "#3478C8",
     "info-text": "#1D4ED8",
+    # Semantic soft surfaces (tone badge backgrounds / borders / dots)
+    "success-soft": "#EBF8F0",
+    "success-border": "#B4E3C7",
+    "warning-soft": "#FEF7EA",
+    "warning-border": "#F8D8A0",
+    "danger-soft": "#FEF2F2",
+    "danger-border": "#FECACA",
+    "info-soft": "#EFF6FF",
+    "info-border": "#BFDBFE",
+    "neutral-soft": "#F1F5F9",
+    "neutral-border": "#E2E8F0",
+    "neutral-text": "#475569",
+    "neutral-dot": "#64748B",
+    # Sidebar skyline art accents (decorative footer graphic)
+    "skyline-fill": "#ECFDF5",
+    "skyline-highlight": "#D1FAE5",
+    "skyline-stroke": "#10B981",
+    "skyline-dot": "#059669",
     # Elevation (subtle by design — no dramatic shadows)
     "shadow-card": "0 1px 2px rgba(22, 35, 58, 0.05)",
     "shadow-lift": "0 6px 18px rgba(22, 35, 58, 0.08)",
