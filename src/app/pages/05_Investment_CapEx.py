@@ -9,6 +9,7 @@ from typing import Any, Dict, List
 import pandas as pd
 import streamlit as st
 
+from utils.approvals import DOMAIN_CAPEX, render_contextual_approval_section
 from utils.authorization import require_authorized_page
 from utils.database import sanitize_sql_error
 from utils.persona_views import (
@@ -160,6 +161,13 @@ def main() -> None:
             ):
                 mkt_capex = filtered.groupby("market_name")["total_capex_amount"].sum().sort_values(ascending=False)
                 st.bar_chart(mkt_capex, color="#3478C8")
+
+        render_contextual_approval_section(
+            auth_ctx,
+            DOMAIN_CAPEX,
+            filtered,
+            "pages/05_Investment_CapEx.py",
+        )
 
         with st.expander(f"View Detailed CapEx Records ({len(filtered):,} records)"):
             render_formatted_table(

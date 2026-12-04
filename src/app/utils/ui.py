@@ -1193,6 +1193,83 @@ div[data-testid="stMainBlockContainer"] div[data-testid="stPageLink"] a[aria-cur
     color: var(--ai-muted);
 }
 
+/* Contextual Approval Card (light Enterprise SaaS surface) */
+.ai-approval-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+}
+
+.ai-approval-title {
+    font-size: 1.08rem;
+    font-weight: 700;
+    color: var(--ai-navy);
+    line-height: 1.3;
+}
+
+.ai-approval-sub {
+    font-size: 0.78rem;
+    color: var(--ai-muted);
+    margin-top: 3px;
+}
+
+.ai-approval-meta-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    margin-bottom: 14px;
+}
+
+.ai-approval-meta-label {
+    font-size: 0.78rem;
+    font-weight: 500;
+    color: var(--ai-muted);
+    margin-bottom: 4px;
+}
+
+.ai-approval-meta-value {
+    font-size: 1.35rem;
+    font-weight: 700;
+    color: var(--ai-navy);
+    line-height: 1.2;
+}
+
+.ai-approval-meta-value.priority {
+    font-size: 1.05rem;
+    padding-top: 4px;
+}
+
+.ai-approval-section-title {
+    font-size: 0.88rem;
+    font-weight: 700;
+    color: var(--ai-navy);
+    margin: 10px 0 4px 0;
+}
+
+.ai-approval-copy {
+    font-size: 0.86rem;
+    color: var(--ai-body);
+    line-height: 1.48;
+    margin-bottom: 6px;
+}
+
+.ai-approval-evidence {
+    margin: 4px 0 10px 0;
+    padding-left: 1.15rem;
+    font-size: 0.84rem;
+    color: var(--ai-body);
+    line-height: 1.5;
+}
+
+.ai-approval-divider {
+    border: none;
+    border-top: 1px solid var(--ai-border);
+    margin: 12px 0;
+}
+
 /* Native Streamlit Metric Cards - Full visibility with zero truncation */
 div[data-testid="stMetric"] {
     background: var(--ai-surface);

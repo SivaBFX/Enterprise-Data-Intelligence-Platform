@@ -9,6 +9,7 @@ from typing import Any, Dict, List
 import pandas as pd
 import streamlit as st
 
+from utils.approvals import DOMAIN_CORRECTIVE_ACTION, render_contextual_approval_section
 from utils.authorization import require_authorized_page
 from utils.database import sanitize_sql_error
 from utils.persona_views import (
@@ -169,6 +170,13 @@ def main() -> None:
 
         _render_top_and_underperforming(filtered)
         _render_property_drilldown_and_insights(filtered)
+
+        render_contextual_approval_section(
+            auth_ctx,
+            DOMAIN_CORRECTIVE_ACTION,
+            filtered,
+            "pages/02_Property_Intelligence.py",
+        )
 
         with st.expander(f"View Full Property Directory ({len(filtered):,} records)"):
             render_formatted_table(

@@ -9,6 +9,7 @@ from typing import Any, Dict, List
 import pandas as pd
 import streamlit as st
 
+from utils.approvals import DOMAIN_MAINTENANCE, render_contextual_approval_section
 from utils.authorization import require_authorized_page
 from utils.database import sanitize_sql_error
 from utils.persona_views import (
@@ -161,6 +162,13 @@ def main() -> None:
                         .sort_values(ascending=False)
                     )
                     st.bar_chart(mkt_backlog, color="#3478C8")
+
+        render_contextual_approval_section(
+            auth_ctx,
+            DOMAIN_MAINTENANCE,
+            filtered,
+            "pages/04_Maintenance_Intelligence.py",
+        )
 
         with st.expander(f"View Detailed Property Maintenance Records ({len(filtered):,} records)"):
             render_formatted_table(

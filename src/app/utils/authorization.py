@@ -43,10 +43,12 @@ PERSONAS: Tuple[PersonaSpec, ...] = (
         table_specs=(
             ("PORTFOLIO_KPIS_TABLE", "workspace.gold.gold_portfolio_kpis"),
             ("MARKET_MONTHLY_TABLE", "workspace.gold.gold_market_monthly"),
+            ("CAPEX_TABLE", "workspace.gold.gold_capex_summary"),
         ),
         allowed_pages=(
             "app.py",
             "pages/03_Market_Intelligence.py",
+            "pages/05_Investment_CapEx.py",
             "pages/06_Performance_Analytics.py",
             "pages/07_AI_Business_Assistant.py",
             "pages/08_Data_Platform_Health.py",

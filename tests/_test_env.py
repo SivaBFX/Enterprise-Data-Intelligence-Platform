@@ -41,6 +41,8 @@ def install_test_stubs() -> types.ModuleType:
     st_stub.header = lambda *a, **kw: None
     st_stub.subheader = lambda *a, **kw: None
     st_stub.text_input = lambda *a, **kw: ""
+    st_stub.text_area = lambda *a, **kw: ""
+    st_stub.number_input = lambda label, *a, value=0.0, **kw: value
     st_stub.selectbox = lambda label, options, **kw: options[0]
     st_stub.checkbox = lambda *a, **kw: False
     st_stub.button = lambda *a, **kw: False

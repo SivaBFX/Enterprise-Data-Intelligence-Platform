@@ -12,6 +12,7 @@ from tests._test_env import install_test_stubs, load_app_module
 
 st_stub = install_test_stubs()
 import utils.agents as agents  # noqa: E402
+import utils.approvals as approvals  # noqa: E402
 import utils.auth as auth  # noqa: E402
 import utils.authorization as authz  # noqa: E402
 import utils.database as db  # noqa: E402
@@ -580,7 +581,16 @@ class TestStage2PersonaViewsAndEnforcement(unittest.TestCase):
                     pv.render_persona_dashboard(ctx)
 
             queried_tables = {q[0] for q in queried}
-            self.assertEqual(queried_tables, set(ctx.allowed_tables))
+            expected_home_tables = (
+                {
+                    "workspace.gold.gold_portfolio_kpis",
+                    "workspace.gold.gold_market_monthly",
+                }
+                if persona_key == "portfolio_exec"
+                else set(ctx.allowed_tables)
+            )
+            self.assertEqual(queried_tables, expected_home_tables)
+            self.assertTrue(queried_tables.issubset(set(ctx.allowed_tables)))
             joined_html = "\n".join(st_stub.captured_markdown)
             self.assertIn("YOUR METRICS", joined_html)
 
@@ -1535,8 +1545,17 @@ class TestStep4WiringAndEndToEndFlow(unittest.TestCase):
                 app_mod.main()
                 mock_wc.assert_not_called()
 
-            # Each authorized table loaded at most once across Hero + Dashboard + Tiles
-            self.assertEqual(sorted(queried_tables), sorted(ctx.allowed_tables))
+            # Each Home table loaded at most once across Hero + Dashboard + Tiles and is authorized
+            expected_home_tables = (
+                [
+                    "workspace.gold.gold_market_monthly",
+                    "workspace.gold.gold_portfolio_kpis",
+                ]
+                if persona_key == "portfolio_exec"
+                else sorted(ctx.allowed_tables)
+            )
+            self.assertEqual(sorted(queried_tables), expected_home_tables)
+            self.assertTrue(set(queried_tables).issubset(set(ctx.allowed_tables)))
             for bname, cnt in builder_calls.items():
                 if bname == expected_builder:
                     self.assertEqual(cnt, 1, f"{persona_key} should call {expected_builder} once")
@@ -1851,135 +1870,389 @@ class TestStep5BLegacyCleanupAndOBOHardening(unittest.TestCase):
         self.assertTrue(all(t["status"] == "Degraded" and t["row_count"] == 0 for t in health_missing["tables"]))
 
 
-class TestDecisionApprovalControls(unittest.TestCase):
-    """Validate Approve / Hold / Reject / Reset workflow inside Deep Decision Inspection drawer."""
+class TestContextualApprovalWorkflow(unittest.TestCase):
+    """Validate domain-scoped contextual approvals on Pages 05, 04, 02 and their absence on Home."""
 
     def setUp(self) -> None:
         st_stub.session_state.clear()
         st_stub.captured_markdown.clear()
         st_stub.captured_links.clear()
+        monitoring._EVENT_BUFFER.clear() if hasattr(monitoring, "_EVENT_BUFFER") else None
 
-    def test_approve_hold_reject_reset_flow_and_audit_telemetry(self) -> None:
-        ctx = TestStage2PersonaViewsAndEnforcement()._ctx_for_persona("portfolio_exec", token="obo-exec-secret")
-        samples = TestStage2PersonaViewsAndEnforcement()._sample_tables()
-        items = pv.build_portfolio_exec_decisions(
-            samples["workspace.gold.gold_portfolio_kpis"],
-            samples["workspace.gold.gold_market_monthly"],
-        )
-        first_id = items[0]["id"]
-
-        # 1. Click Approve with optional review note
-        with patch.object(
-            pv.st, "text_input", return_value="Proceed with regional rent adjustment"
-        ), patch.object(
-            pv.st,
-            "button",
-            side_effect=lambda lbl, key=None, **kw: key == f"decision_approve_portfolio_exec_{first_id}",
-        ), patch.object(
-            pv.st, "rerun"
-        ) as mock_rerun, patch.object(
-            pv.st, "dataframe"
-        ), patch.object(
-            db, "run_query"
-        ) as mock_sql:
-            pv.render_decision_inspection_drawer(ctx, items)
-            mock_rerun.assert_called_once()
-            mock_sql.assert_not_called()
-
-        saved = pv.get_decision_approval(ctx, first_id)
-        self.assertIsNotNone(saved)
-        self.assertEqual(saved["status"], "approved")
-        self.assertEqual(saved["label"], "Approved")
-        self.assertEqual(saved["note"], "Proceed with regional rent adjustment")
-
-        # Re-render shows Approved badge on both queue card and approval bar
-        st_stub.captured_markdown.clear()
-        with patch.object(pv.st, "button", return_value=False), patch.object(pv.st, "dataframe"):
-            pv.render_decision_inspection_drawer(ctx, items)
-        joined_html = "\n".join(st_stub.captured_markdown)
-        self.assertGreaterEqual(joined_html.count("Approved"), 2)
-
-        # 2. Switch to Hold / Review and then Reject
-        with patch.object(pv.st, "text_input", return_value="Need ops validation"), patch.object(
-            pv.st,
-            "button",
-            side_effect=lambda lbl, key=None, **kw: key == f"decision_hold_portfolio_exec_{first_id}",
-        ), patch.object(pv.st, "rerun") as mock_rerun2, patch.object(pv.st, "dataframe"):
-            pv.render_decision_inspection_drawer(ctx, items)
-            mock_rerun2.assert_called_once()
-        self.assertEqual(pv.get_decision_approval(ctx, first_id)["status"], "hold")
-
-        with patch.object(pv.st, "text_input", return_value="Defer to Q1"), patch.object(
-            pv.st,
-            "button",
-            side_effect=lambda lbl, key=None, **kw: key == f"decision_reject_portfolio_exec_{first_id}",
-        ), patch.object(pv.st, "rerun") as mock_rerun3, patch.object(pv.st, "dataframe"):
-            pv.render_decision_inspection_drawer(ctx, items)
-            mock_rerun3.assert_called_once()
-        self.assertEqual(pv.get_decision_approval(ctx, first_id)["status"], "rejected")
-
-        # 3. Reset clears recorded decision cleanly
-        with patch.object(
-            pv.st,
-            "button",
-            side_effect=lambda lbl, key=None, **kw: key == f"decision_reset_portfolio_exec_{first_id}",
-        ), patch.object(pv.st, "rerun") as mock_rerun4, patch.object(pv.st, "dataframe"):
-            pv.render_decision_inspection_drawer(ctx, items)
-            mock_rerun4.assert_called_once()
-        self.assertIsNone(pv.get_decision_approval(ctx, first_id))
-
-        # Verify audit telemetry recorded without exposing tokens or raw email PII
-        approval_events = [
-            ev for ev in monitoring.get_recent_events() if ev["category"] == "decision_approval"
-        ]
-        self.assertEqual(len(approval_events), 4)
-        for ev in approval_events:
-            self.assertNotIn("obo-exec-secret", str(ev))
-            self.assertNotIn("@company.com", str(ev))
-
-    def test_approvals_isolated_by_user_persona_and_fail_closed(self) -> None:
-        exec_ctx_a = TestStage2PersonaViewsAndEnforcement()._ctx_for_persona("portfolio_exec", token="tok-a")
-        exec_persona = authz.PERSONA_BY_KEY["portfolio_exec"]
-        exec_ctx_b = authz.AuthorizationContext(
+    def _ctx_with_id(
+        self,
+        persona_key: str,
+        user_id: str,
+        email: str,
+        display_name: str,
+        cache_key: str,
+        token: str = "tok-obo",
+    ) -> authz.AuthorizationContext:
+        persona = authz.PERSONA_BY_KEY[persona_key]
+        return authz.AuthorizationContext(
             identity=auth.UserIdentity(
-                user_id="user-b",
-                email="other@company.com",
-                display_name="Other Exec",
-                initials="OE",
-                access_token="tok-b",
+                user_id=user_id,
+                email=email,
+                display_name=display_name,
+                initials="TU",
+                access_token=token,
                 auth_source="databricks_obo",
                 is_authenticated=True,
-                cache_key="scope-b",
+                cache_key=cache_key,
             ),
-            authorized_groups=(exec_persona.group_name,),
-            authorized_personas=(exec_persona,),
-            active_persona=exec_persona,
-            allowed_pages=frozenset(exec_persona.allowed_pages),
-            allowed_tables=frozenset(exec_persona.tables),
-            allowed_agents=frozenset(exec_persona.allowed_agents),
+            authorized_groups=(persona.group_name,),
+            authorized_personas=(persona,),
+            active_persona=persona,
+            allowed_pages=frozenset(persona.allowed_pages),
+            allowed_tables=frozenset(persona.tables),
+            allowed_agents=frozenset(persona.allowed_agents),
             resolution_method="sql_is_account_group_member",
         )
-        mkt_ctx = TestStage2PersonaViewsAndEnforcement()._ctx_for_persona("market_ops", token="tok-a")
 
-        pv.record_decision_approval(exec_ctx_a, {"id": "mkt_attention"}, "approved", note="A approved")
-        self.assertEqual(pv.get_decision_approval(exec_ctx_a, "mkt_attention")["status"], "approved")
-        self.assertIsNone(pv.get_decision_approval(exec_ctx_b, "mkt_attention"))
-        self.assertIsNone(pv.get_decision_approval(mkt_ctx, "mkt_attention"))
+    def test_home_decision_drawer_contains_no_generic_approval_controls(self) -> None:
+        samples = TestStage2PersonaViewsAndEnforcement()._sample_tables()
+        for persona_key, builder, t1, t2 in (
+            (
+                "portfolio_exec",
+                pv.build_portfolio_exec_decisions,
+                "workspace.gold.gold_portfolio_kpis",
+                "workspace.gold.gold_market_monthly",
+            ),
+            (
+                "market_ops",
+                pv.build_market_ops_decisions,
+                "workspace.gold.gold_market_monthly",
+                "workspace.gold.gold_property_monthly",
+            ),
+        ):
+            ctx = TestStage2PersonaViewsAndEnforcement()._ctx_for_persona(persona_key)
+            items = builder(samples[t1], samples[t2], allowed_pages=ctx.allowed_pages)
+            st_stub.captured_markdown.clear()
+            with patch.object(pv.st, "button", return_value=False), patch.object(pv.st, "dataframe"):
+                pv.render_decision_inspection_drawer(ctx, items)
+            rendered = "\n".join(st_stub.captured_markdown)
+            self.assertNotIn("Decision Approval", rendered)
+            self.assertNotIn("ai-approval-header", rendered)
+            self.assertFalse(hasattr(pv, "_render_decision_approval_controls"))
 
-        # Forged persona must fail closed
-        forged_ctx = authz.AuthorizationContext(
-            identity=exec_ctx_a.identity,
-            authorized_groups=(exec_persona.group_name,),
-            authorized_personas=(exec_persona,),
-            active_persona=authz.PERSONA_BY_KEY["maintenance_capex"],
-            allowed_pages=frozenset(exec_persona.allowed_pages),
-            allowed_tables=frozenset(exec_persona.tables),
-            allowed_agents=frozenset(exec_persona.allowed_agents),
-            resolution_method="sql_is_account_group_member",
+    def test_domain_qualification_rules_filter_out_routine_records(self) -> None:
+        # CapEx: only >= $15,000 rows qualify
+        capex_df = pd.DataFrame(
+            [
+                {
+                    "property_id": "P-100",
+                    "market_name": "Atlanta",
+                    "category": "Paint",
+                    "investment_count": 1,
+                    "total_capex_amount": 4200.0,
+                    "avg_capex_amount": 4200.0,
+                    "capex_month": "2026-09",
+                },
+                {
+                    "property_id": "P-1024",
+                    "market_name": "Dallas",
+                    "category": "HVAC Replacement",
+                    "investment_count": 1,
+                    "total_capex_amount": 18500.0,
+                    "avg_capex_amount": 18500.0,
+                    "capex_month": "2026-09",
+                },
+                {
+                    "property_id": "P-2050",
+                    "market_name": "Atlanta",
+                    "category": "Roofing",
+                    "investment_count": 2,
+                    "total_capex_amount": 32000.0,
+                    "avg_capex_amount": 16000.0,
+                    "capex_month": "2026-09",
+                },
+            ]
+        )
+        capex_reqs = approvals.build_capex_approval_requests(capex_df)
+        self.assertEqual([r["property_id"] for r in capex_reqs], ["P-2050", "P-1024"])
+        self.assertEqual(capex_reqs[0]["secondary_metric_value"], "Critical")
+        self.assertEqual(capex_reqs[1]["secondary_metric_value"], "High")
+
+        # Maintenance: routine orders produce empty request list; outliers trigger authorization
+        maint_routine = pd.DataFrame(
+            [
+                {
+                    "property_id": "P-10",
+                    "market_name": "Phoenix",
+                    "total_work_orders": 5,
+                    "open_work_orders": 1,
+                    "in_progress_work_orders": 0,
+                    "total_maintenance_cost": 1800.0,
+                    "avg_work_order_cost": 360.0,
+                    "avg_completion_days": 3.2,
+                }
+            ]
+        )
+        self.assertEqual(approvals.build_maintenance_approval_requests(maint_routine), [])
+
+        maint_outlier = pd.DataFrame(
+            [
+                {
+                    "property_id": "P-901",
+                    "market_name": "Atlanta",
+                    "total_work_orders": 14,
+                    "open_work_orders": 4,
+                    "in_progress_work_orders": 2,
+                    "total_maintenance_cost": 29500.0,
+                    "avg_work_order_cost": 2107.0,
+                    "avg_completion_days": 12.5,
+                }
+            ]
+        )
+        maint_reqs = approvals.build_maintenance_approval_requests(maint_outlier)
+        self.assertEqual(len(maint_reqs), 1)
+        self.assertEqual(maint_reqs[0]["domain"], approvals.DOMAIN_MAINTENANCE)
+
+        # Property Corrective Action: only low occupancy / negative NOI / high OpEx qualify
+        prop_df = pd.DataFrame(
+            [
+                {
+                    "property_id": "P-GOOD",
+                    "market_name": "Denver",
+                    "property_type": "Single Family",
+                    "overall_occupancy_pct": 95.0,
+                    "total_rental_revenue": 42000.0,
+                    "total_noi": 28000.0,
+                    "operating_expense_ratio_pct": 31.0,
+                },
+                {
+                    "property_id": "P-WATCH",
+                    "market_name": "Atlanta",
+                    "property_type": "Townhouse",
+                    "overall_occupancy_pct": 78.5,
+                    "total_rental_revenue": 18000.0,
+                    "total_noi": 6500.0,
+                    "operating_expense_ratio_pct": 48.0,
+                },
+            ]
+        )
+        prop_reqs = approvals.build_corrective_action_requests(prop_df)
+        self.assertEqual([r["property_id"] for r in prop_reqs], ["P-WATCH"])
+
+    def test_contextual_workflow_transitions_comments_and_terminal_lock(self) -> None:
+        exec_ctx = self._ctx_with_id(
+            "portfolio_exec", "u-exec", "exec@company.com", "Alex Exec", "scope-exec-1", token="tok-exec-secret"
+        )
+        capex_req = {
+            "id": "capex_P_1024_HVAC_2026_09",
+            "domain": approvals.DOMAIN_CAPEX,
+            "title": "CapEx Request — Property P-1024",
+            "subtitle": "Dallas · HVAC Replacement · 2026-09",
+            "property_id": "P-1024",
+            "market_name": "Dallas",
+            "primary_metric_label": "Requested amount",
+            "primary_metric_value": "$18,500",
+            "secondary_metric_label": "Business priority",
+            "secondary_metric_value": "High",
+            "amount": 18500.0,
+            "priority": "High",
+            "recommendation": "Replace aging HVAC system.",
+            "supporting_evidence": ["Property performance and maintenance history."],
+            "submitted_by_id": "gold_monitor",
+        }
+
+        # Reject and Request Changes require non-empty reviewer comments
+        with self.assertRaises(ValueError):
+            approvals.process_approval_action(
+                exec_ctx, capex_req, "reject", comment="   ", page_path="pages/05_Investment_CapEx.py"
+            )
+        with self.assertRaises(ValueError):
+            approvals.process_approval_action(
+                exec_ctx, capex_req, "request_changes", comment="", page_path="pages/05_Investment_CapEx.py"
+            )
+
+        # Request Changes -> Resubmit -> Approve
+        s1 = approvals.process_approval_action(
+            exec_ctx,
+            capex_req,
+            "request_changes",
+            comment="Attach 2 vendor HVAC quotes.",
+            page_path="pages/05_Investment_CapEx.py",
+        )
+        self.assertEqual(s1["status"], approvals.STATUS_CHANGES_REQUESTED)
+
+        s2 = approvals.process_approval_action(
+            exec_ctx,
+            capex_req,
+            "resubmit",
+            comment="Updated with 2 competitive bids.",
+            page_path="pages/05_Investment_CapEx.py",
+        )
+        self.assertEqual(s2["status"], approvals.STATUS_PENDING)
+
+        s3 = approvals.process_approval_action(
+            exec_ctx,
+            capex_req,
+            "approve",
+            comment="Approved within Q4 capital budget.",
+            page_path="pages/05_Investment_CapEx.py",
+        )
+        self.assertEqual(s3["status"], approvals.STATUS_APPROVED)
+        self.assertEqual(len(s3["history"]), 3)
+
+        # Duplicate / conflicting actions blocked once terminal state is reached
+        with self.assertRaises(ValueError):
+            approvals.process_approval_action(
+                exec_ctx, capex_req, "approve", page_path="pages/05_Investment_CapEx.py"
+            )
+        with self.assertRaises(ValueError):
+            approvals.process_approval_action(
+                exec_ctx, capex_req, "reject", comment="Changed mind", page_path="pages/05_Investment_CapEx.py"
+            )
+
+        # Card UI renders screenshot-aligned light-SaaS sections
+        st_stub.captured_markdown.clear()
+        with patch.object(approvals.st, "button", return_value=False), patch.object(approvals.st, "dataframe"):
+            approvals._render_approval_card(
+                exec_ctx, capex_req, approvals.DOMAIN_CAPEX, "pages/05_Investment_CapEx.py"
+            )
+        card_html = "\n".join(st_stub.captured_markdown)
+        self.assertIn("Requested amount", card_html)
+        self.assertIn("$18,500", card_html)
+        self.assertIn("Business priority", card_html)
+        self.assertIn("Supporting evidence", card_html)
+        self.assertIn("Reviewer comments", card_html)
+
+        # Telemetry never exposes OBO tokens or PII email
+        wf_events = [e for e in monitoring.get_recent_events() if e["category"] == "workflow_approval"]
+        self.assertGreaterEqual(len(wf_events), 3)
+        for ev in wf_events:
+            self.assertNotIn("tok-exec-secret", str(ev))
+            self.assertNotIn("exec@company.com", str(ev))
+
+    def test_authority_limits_separation_of_duties_and_ai_guard(self) -> None:
+        exec_ctx = self._ctx_with_id("portfolio_exec", "u-exec", "exec@company.com", "Exec", "scope-exec")
+        maint_a = self._ctx_with_id("maintenance_capex", "u-ma", "ma@company.com", "Maint A", "scope-ma")
+        maint_b = self._ctx_with_id("maintenance_capex", "u-mb", "mb@company.com", "Maint B", "scope-mb")
+        mkt_ctx = self._ctx_with_id("market_ops", "u-mkt", "mkt@company.com", "Mkt", "scope-mkt")
+
+        # 1. Significant CapEx >= $25,000 can ONLY be approved by Portfolio Exec
+        big_capex = {
+            "id": "capex_P_300_Roof",
+            "domain": approvals.DOMAIN_CAPEX,
+            "title": "CapEx Request — Property P-300",
+            "amount": 32000.0,
+            "submitted_by_id": "gold_monitor",
+        }
+        with self.assertRaises(PermissionError):
+            approvals.process_approval_action(
+                maint_a, big_capex, "approve", page_path="pages/05_Investment_CapEx.py"
+            )
+        res_exec = approvals.process_approval_action(
+            exec_ctx, big_capex, "approve", comment="Exec approved", page_path="pages/05_Investment_CapEx.py"
+        )
+        self.assertEqual(res_exec["status"], approvals.STATUS_APPROVED)
+
+        # 2. Separation of duties: submitter cannot self-approve their own < $25k CapEx request
+        submitted = approvals.create_submitted_request(
+            maint_a,
+            domain=approvals.DOMAIN_CAPEX,
+            property_id="P-1024",
+            market_name="Dallas",
+            title="CapEx Request — Property P-1024",
+            justification="Replace aging HVAC compressor.",
+            amount=18500.0,
+            category="HVAC Replacement",
+            page_path="pages/05_Investment_CapEx.py",
         )
         with self.assertRaises(PermissionError):
-            pv.record_decision_approval(forged_ctx, {"id": "maint_p90_cost"}, "approved")
-        self.assertIsNone(pv.get_decision_approval(forged_ctx, "maint_p90_cost"))
+            approvals.process_approval_action(
+                maint_a, submitted, "approve", page_path="pages/05_Investment_CapEx.py"
+            )
+        # Another Maint & CapEx reviewer can approve it cleanly
+        res_peer = approvals.process_approval_action(
+            maint_b, submitted, "approve", comment="Peer verified", page_path="pages/05_Investment_CapEx.py"
+        )
+        self.assertEqual(res_peer["status"], approvals.STATUS_APPROVED)
+
+        # 3. Wrong page binding, wrong role, and AI auto-approval fail closed
+        with self.assertRaises(PermissionError):
+            approvals.process_approval_action(
+                exec_ctx, big_capex, "approve", page_path="pages/03_Market_Intelligence.py"
+            )
+        maint_req = {
+            "id": "maint_auth_P_9",
+            "domain": approvals.DOMAIN_MAINTENANCE,
+            "title": "Extraordinary Maintenance — Property P-9",
+            "amount": 5000.0,
+            "submitted_by_id": "gold_monitor",
+        }
+        with self.assertRaises(PermissionError):
+            approvals.process_approval_action(
+                exec_ctx, maint_req, "approve", page_path="pages/04_Maintenance_Intelligence.py"
+            )
+        with self.assertRaises(PermissionError):
+            approvals.process_approval_action(
+                mkt_ctx, submitted, "approve", page_path="pages/05_Investment_CapEx.py"
+            )
+        with self.assertRaises(PermissionError):
+            approvals.process_approval_action(
+                maint_b,
+                maint_req,
+                "approve",
+                page_path="pages/04_Maintenance_Intelligence.py",
+                actor_type="ai_agent",
+            )
+
+    def test_contextual_placement_on_pages_05_04_02_only_and_exec_page05_access(self) -> None:
+        from pathlib import Path
+
+        app_dir = Path(__file__).resolve().parent.parent / "src" / "app"
+        exec_persona = authz.PERSONA_BY_KEY["portfolio_exec"]
+        self.assertIn("pages/05_Investment_CapEx.py", exec_persona.allowed_pages)
+        self.assertIn("workspace.gold.gold_capex_summary", exec_persona.tables)
+
+        # Target pages render contextual approvals; non-approval pages never reference approvals module
+        for rel in (
+            "pages/05_Investment_CapEx.py",
+            "pages/04_Maintenance_Intelligence.py",
+            "pages/02_Property_Intelligence.py",
+        ):
+            src = (app_dir / rel).read_text(encoding="utf-8")
+            self.assertIn("render_contextual_approval_section", src)
+
+        for non_target in (
+            "app.py",
+            "pages/03_Market_Intelligence.py",
+            "pages/06_Performance_Analytics.py",
+            "pages/07_AI_Business_Assistant.py",
+            "pages/08_Data_Platform_Health.py",
+        ):
+            src = (app_dir / non_target).read_text(encoding="utf-8")
+            self.assertNotIn("render_contextual_approval_section", src)
+            self.assertNotIn("utils.approvals", src)
+
+        # Calling Page 04 section with routine maintenance renders clean empty notice instead of approval buttons
+        maint_ctx = self._ctx_with_id("maintenance_capex", "u-m", "m@company.com", "Maint", "scope-m")
+        routine_df = pd.DataFrame(
+            [
+                {
+                    "property_id": "P-55",
+                    "market_name": "Phoenix",
+                    "total_work_orders": 2,
+                    "open_work_orders": 0,
+                    "in_progress_work_orders": 0,
+                    "total_maintenance_cost": 420.0,
+                    "avg_work_order_cost": 210.0,
+                    "avg_completion_days": 2.0,
+                }
+            ]
+        )
+        st_stub.captured_markdown.clear()
+        approvals.render_contextual_approval_section(
+            maint_ctx,
+            approvals.DOMAIN_MAINTENANCE,
+            routine_df,
+            "pages/04_Maintenance_Intelligence.py",
+        )
+        rendered = "\n".join(st_stub.captured_markdown)
+        self.assertIn("No Extraordinary Maintenance Authorizations Required", rendered)
+        self.assertNotIn("ai-approval-header", rendered)
 
 
 if __name__ == "__main__":
