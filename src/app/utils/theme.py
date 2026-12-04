@@ -137,8 +137,8 @@ div[data-testid="stMainBlockContainer"],
     padding-right: 1.2rem !important;
 }
 
-/* Compact vertical rhythm: tighten Streamlit's default 1rem block gap. */
-div[data-testid="stVerticalBlock"] { gap: 0.6rem !important; }
+/* Compact vertical rhythm: a touch tighter than Streamlit's 1rem block gap. */
+div[data-testid="stVerticalBlock"] { gap: 0.8rem !important; }
 
 div[data-testid="stMarkdownContainer"] b { color: var(--edip-ink); }
 div[data-testid="stMarkdownContainer"] code {
@@ -624,9 +624,9 @@ div[data-testid="stTextArea"] textarea::placeholder { color: var(--edip-muted) !
 .ai-section-header {
     display: flex; align-items: center; justify-content: space-between;
     gap: 12px;
-    margin-bottom: 6px;
+    margin-bottom: 8px;
 }
-.ai-section-header.compact { margin-bottom: 4px; }
+.ai-section-header.compact { margin-bottom: 6px; }
 .ai-section-title {
     font-size: 0.95rem; font-weight: 700; color: var(--edip-ink);
     letter-spacing: -0.01em; line-height: 1.3;
