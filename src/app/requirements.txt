@@ -1,4 +1,6 @@
-streamlit
-databricks-sql-connector
-databricks-sdk
-pandas
+# Pinned per Databricks Apps best practice for reproducible builds.
+# pandas pinned to 2.x to avoid pandas 3 breaking changes.
+streamlit==1.68.0
+databricks-sql-connector==4.10.0
+databricks-sdk==0.172.0
+pandas==2.3.3

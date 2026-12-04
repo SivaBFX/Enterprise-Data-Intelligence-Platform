@@ -1,0 +1,25 @@
+# CI: run the offline app unit test suite on every push to main and every PR.
+# The tests are dependency-light by design (Streamlit and Databricks SDK are
+# stubbed in tests/_test_env.py), so only pandas is installed.
+name: app-unit-tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install pandas (matches pinned app dependency)
+        run: pip install pandas==2.3.3
+
+      - name: Run unit tests
+        run: python -m unittest discover -s tests

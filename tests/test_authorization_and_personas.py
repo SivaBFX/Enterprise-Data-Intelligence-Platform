@@ -896,7 +896,9 @@ class TestStep1OBOAndDecisionDataSafeguards(unittest.TestCase):
         mock_cfg.assert_not_called()
         self.assertIsNone(res["error"])
         self.assertEqual(len(res["df"]), 1)
-        self.assertEqual(captured_tokens, ["tok-alice-1", "tok-alice-1"])
+        # Connection reuse: two queries with the same OBO token open exactly
+        # one SQL connection; a rotated or different token would open another.
+        self.assertEqual(captured_tokens, ["tok-alice-1"])
 
     def test_untrusted_active_persona_is_blocked_from_dispatching(self) -> None:
         exec_persona = authz.PERSONA_BY_KEY["portfolio_exec"]
