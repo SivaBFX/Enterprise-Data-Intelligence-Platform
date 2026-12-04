@@ -109,7 +109,7 @@ h1, h2, h3, h4 {
 hr {
     border: none;
     border-top: 1px solid var(--edip-border);
-    margin: 0.75rem 0;
+    margin: 0.5rem 0;
 }
 
 /* ============ 2. Streamlit header overlap fix ============ */
@@ -131,11 +131,14 @@ header[data-testid="stHeader"] span {
 div[data-testid="stMainBlockContainer"],
 .stMainBlockContainer {
     max-width: 1440px !important;
-    padding-top: 4.25rem !important;
-    padding-bottom: 2.25rem !important;
-    padding-left: 1.6rem !important;
-    padding-right: 1.6rem !important;
+    padding-top: 3.5rem !important;
+    padding-bottom: 1.25rem !important;
+    padding-left: 1.2rem !important;
+    padding-right: 1.2rem !important;
 }
+
+/* Compact vertical rhythm: tighten Streamlit's default 1rem block gap. */
+div[data-testid="stVerticalBlock"] { gap: 0.6rem !important; }
 
 div[data-testid="stMarkdownContainer"] b { color: var(--edip-ink); }
 div[data-testid="stMarkdownContainer"] code {
@@ -171,9 +174,9 @@ div[data-testid="stSidebarHeader"] { min-height: 0 !important; }
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 14px 16px 12px 16px;
+    padding: 10px 14px 9px 14px;
     border-bottom: 1px solid var(--edip-border);
-    margin-bottom: 10px;
+    margin-bottom: 6px;
 }
 .saas-brand-icon {
     width: 30px; height: 30px;
@@ -193,14 +196,14 @@ div[data-testid="stSidebarHeader"] { min-height: 0 !important; }
 .saas-nav-group-label {
     font-size: 0.64rem; font-weight: 700; letter-spacing: 0.10em;
     text-transform: uppercase; color: var(--edip-muted);
-    padding: 12px 16px 4px 16px;
+    padding: 8px 14px 3px 14px;
 }
 
 /* Nav entries */
 section[data-testid="stSidebar"] div[data-testid="stPageLink"] { margin-bottom: 1px; }
 section[data-testid="stSidebar"] div[data-testid="stPageLink"] a {
     display: flex; align-items: center;
-    padding: 7px 12px 7px 10px !important;
+    padding: 5px 12px 5px 10px !important;
     border-radius: 7px;
     border-left: 2px solid transparent;
     color: var(--edip-secondary) !important;
@@ -245,8 +248,8 @@ section[data-testid="stSidebar"] div[data-testid="stSidebarCollapseButton"] butt
 .ai-nav-pill-planned {
     display: flex; align-items: center; justify-content: space-between;
     gap: 6px;
-    padding: 6px 10px;
-    margin-bottom: 3px;
+    padding: 4px 10px;
+    margin-bottom: 2px;
     border: 1px dashed var(--edip-border-strong);
     border-radius: 7px;
     background: var(--edip-surface-subtle);
@@ -265,16 +268,16 @@ section[data-testid="stSidebar"] div[data-testid="stSidebarCollapseButton"] butt
 
 /* Sidebar footer */
 .saas-sidebar-footer {
-    margin-top: 18px;
-    padding: 0 16px 10px 16px;
+    margin-top: 12px;
+    padding: 0 14px 8px 14px;
     border-top: 1px solid var(--edip-border);
-    padding-top: 12px;
+    padding-top: 10px;
 }
 .saas-sidebar-tagline {
     font-size: 0.70rem; color: var(--edip-muted);
     font-weight: 600; letter-spacing: 0.02em;
     line-height: 1.45;
-    margin-top: 6px;
+    margin-top: 4px;
 }
 
 /* ============ 5. Top navigation ============ */
@@ -515,8 +518,8 @@ div[data-testid="stTextArea"] textarea::placeholder { color: var(--edip-muted) !
 .ai-kpi-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(215px, 1fr));
-    gap: 12px;
-    margin-bottom: 14px;
+    gap: 10px;
+    margin-bottom: 10px;
 }
 .ai-kpi-card {
     background: var(--edip-surface);
@@ -584,8 +587,8 @@ div[data-testid="stTextArea"] textarea::placeholder { color: var(--edip-muted) !
 .ai-page-header {
     display: flex; align-items: flex-end; justify-content: space-between;
     gap: 18px;
-    padding: 2px 0 12px 0;
-    margin-bottom: 14px;
+    padding: 0 0 8px 0;
+    margin-bottom: 10px;
     border-bottom: 1px solid var(--edip-border);
 }
 .ai-page-header-main { min-width: 0; }
@@ -621,9 +624,9 @@ div[data-testid="stTextArea"] textarea::placeholder { color: var(--edip-muted) !
 .ai-section-header {
     display: flex; align-items: center; justify-content: space-between;
     gap: 12px;
-    margin-bottom: 10px;
+    margin-bottom: 6px;
 }
-.ai-section-header.compact { margin-bottom: 6px; }
+.ai-section-header.compact { margin-bottom: 4px; }
 .ai-section-title {
     font-size: 0.95rem; font-weight: 700; color: var(--edip-ink);
     letter-spacing: -0.01em; line-height: 1.3;
@@ -634,7 +637,7 @@ div[data-testid="stTextArea"] textarea::placeholder { color: var(--edip-muted) !
 }
 .ai-hairline {
     border: none; border-top: 1px solid var(--edip-border);
-    margin: 12px 0;
+    margin: 8px 0;
 }
 .ai-micro-label {
     font-size: 0.66rem; font-weight: 700; letter-spacing: 0.08em;
@@ -790,7 +793,7 @@ div[data-testid="stTextArea"] textarea::placeholder { color: var(--edip-muted) !
     display: flex; flex-direction: column; align-items: center;
     justify-content: center;
     text-align: center;
-    padding: 26px 18px;
+    padding: 18px 14px;
     background: var(--edip-surface);
     border: 1px dashed var(--edip-border-strong);
     border-radius: 8px;
@@ -856,7 +859,7 @@ div[data-testid="stVerticalBlockBorderWrapper"] {
     padding: 0 !important;
 }
 div[data-testid="stVerticalBlockBorderWrapper"] > div {
-    padding: 12px 14px !important;
+    padding: 10px 12px !important;
 }
 
 /* Equal-height columns so cards in a row stretch to the tallest sibling */
@@ -908,7 +911,7 @@ div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] > div[data-te
 /* Q/A transcript rows (AI Business Assistant) */
 .ai-qa-head {
     display: flex; align-items: center; gap: 10px;
-    margin-bottom: 12px; padding-bottom: 10px;
+    margin-bottom: 8px; padding-bottom: 8px;
     border-bottom: 1px solid var(--edip-border);
 }
 .ai-qa-avatar {
