@@ -287,9 +287,9 @@ def render_top_navigation(
 ) -> None:
     """Render the crisp minimal SaaS top navigation bar with breadcrumbs and utility controls."""
     crumbs = breadcrumbs or ["Residential Property Intelligence", current_page]
-    crumbs_html = f" <span style='color:{TOKENS["border-strong"]};margin:0 6px;font-size:0.80rem;'>/</span> ".join(
-        f"<span style='color:{TOKENS["ink"]};font-weight:650;'>{_escape(c)}</span>" if i == len(crumbs) - 1
-        else f"<span style='color:{TOKENS["secondary"]};font-weight:450;'>{_escape(c)}</span>"
+    crumbs_html = f" <span style='color:{TOKENS['border-strong']};margin:0 6px;font-size:0.80rem;'>/</span> ".join(
+        f"<span style='color:{TOKENS['ink']};font-weight:650;'>{_escape(c)}</span>" if i == len(crumbs) - 1
+        else f"<span style='color:{TOKENS['secondary']};font-weight:450;'>{_escape(c)}</span>"
         for i, c in enumerate(crumbs)
     )
 
