@@ -29,6 +29,7 @@ from utils.ui import (
     render_section_header,
     status_badge_html,
 )
+from utils.theme import CHART_COLORS
 
 LOW_OCCUPANCY_THRESHOLD_PCT = 85.0
 PORTFOLIO_NOI_MARGIN_THRESHOLD_PCT = 70.0
@@ -1997,31 +1998,24 @@ def build_maint_capex_decisions(
 # ---------------------------------------------------------------------------
 
 def _render_metrics_strip(persona: PersonaSpec, period_label: str) -> None:
-    """Render the consistent YOUR METRICS strip above persona KPI cards."""
-    m_left, m_right = st.columns([1.2, 2.0])
-    with m_left:
-        st.markdown(
-            '<div style="display:flex;align-items:center;gap:6px;font-size:0.82rem;font-weight:750;'
-            'color:#172B4D;letter-spacing:0.06em;text-transform:uppercase;margin:0.55rem 0 0.45rem 0;">'
-            '<span>📊</span> <span>YOUR METRICS</span></div>',
-            unsafe_allow_html=True,
-        )
-    with m_right:
-        st.markdown(
-            f'<div style="text-align:right;font-size:0.78rem;color:#64748B;margin:0.55rem 0 0.45rem 0;">'
-            f'Mapped to {html.escape(persona.display_name)} from authorized Gold views · {html.escape(period_label)}</div>',
-            unsafe_allow_html=True,
-        )
+    """Render the consistent Your Metrics strip above persona KPI cards."""
+    render_section_header(
+        title="Your Metrics",
+        subtitle=(
+            f"Mapped to {persona.display_name} from authorized Gold views · {period_label}"
+        ),
+        compact=True,
+    )
 
 
 def _render_three_col_decision_brief(brief_cards: List[Dict[str, str]]) -> None:
     """Render the 3-column Decision Brief using existing AI Studio decision card styles."""
-    st.markdown(
-        '<div style="display:flex;align-items:center;gap:8px;margin:1.1rem 0 0.65rem 0;">'
-        '<span style="font-size:1.1rem;">💡</span>'
-        '<span style="font-size:1.0rem;font-weight:700;color:#172B4D;">Decision Brief</span>'
-        '</div>',
-        unsafe_allow_html=True,
+    n_focus = len(brief_cards[:3])
+    render_section_header(
+        title="Decision Brief",
+        subtitle="Auto-ranked priorities from your authorized Gold tables",
+        badge=f"{n_focus} focus area{'s' if n_focus != 1 else ''}",
+        badge_tone="info" if n_focus else "neutral",
     )
     cols = st.columns(3)
     for col, card in zip(cols, brief_cards[:3]):
@@ -2097,10 +2091,8 @@ def render_decision_inspection_drawer(
                         f"{status_badge_html(str(item.get('badge_2', '')), tone=str(item.get('tone', 'info')))}"
                     )
                     st.markdown(
-                        f'<div style="font-size:0.86rem;font-weight:700;color:#172B4D;'
-                        f'line-height:1.3;margin-bottom:3px;">{html.escape(str(item.get("title", "")))}</div>'
-                        f'<div style="font-size:0.76rem;color:#64748B;margin-bottom:6px;">'
-                        f'{html.escape(str(item.get("short_sub", "")))}</div>'
+                        f'<div class="ai-queue-title">{html.escape(str(item.get("title", "")))}</div>'
+                        f'<div class="ai-queue-sub">{html.escape(str(item.get("short_sub", "")))}</div>'
                         f'<div style="margin-bottom:6px;">{badges_html}</div>',
                         unsafe_allow_html=True,
                     )
@@ -2120,7 +2112,7 @@ def render_decision_inspection_drawer(
                     f"Computed from Unity Catalog Gold · Owner: {active_item.get('owner', persona.full_title)}"
                 )
                 st.markdown(
-                    f'<h4 style="margin:2px 0 6px 0;font-size:1.15rem;color:#172B4D;font-weight:700;">'
+                    f'<h4 class="ai-detail-title">'
                     f'{html.escape(str(active_item.get("title", "")))}</h4>',
                     unsafe_allow_html=True,
                 )
@@ -2223,13 +2215,13 @@ def render_persona_platform_tiles(
             period_txt = html.escape(period_label or "Authorized Views")
             tbl_noun = "table" if persona_table_count == 1 else "tables"
             st.markdown(
-                f'<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">'
-                f'<strong style="font-size:0.86rem;color:#172B4D;">Gold Layer Sync</strong>'
+                f'<div class="ai-tile-head">'
+                f'<span class="ai-tile-title">Gold Layer Sync</span>'
                 f'{status_badge_html(sync_label, tone=sync_tone)}'
                 f"</div>"
-                f'<div style="font-size:0.75rem;color:#64748B;line-height:1.35;min-height:34px;margin-top:4px;">'
+                f'<div class="ai-tile-sub">'
                 f'{period_txt} across {persona_table_count} authorized Gold {tbl_noun}</div>'
-                f'<div style="font-size:0.70rem;color:#059669;font-weight:600;margin:6px 0 8px 0;">● SQL Warehouse · OBO Auth</div>',
+                f'<div class="ai-tile-meta tone-success">● SQL Warehouse · OBO Auth</div>',
                 unsafe_allow_html=True,
             )
             if "pages/08_Data_Platform_Health.py" in auth_ctx.allowed_pages:
@@ -2241,13 +2233,13 @@ def render_persona_platform_tiles(
             genie_tone = "info" if is_genie_configured() else "warning"
             agent_noun = "analyst" if allowed_agent_count == 1 else "analysts"
             st.markdown(
-                f'<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">'
-                f'<strong style="font-size:0.86rem;color:#172B4D;">Genie & Specialist Agents</strong>'
+                f'<div class="ai-tile-head">'
+                f'<span class="ai-tile-title">Genie & Specialist Agents</span>'
                 f'{status_badge_html(genie_badge, tone=genie_tone)}'
                 f"</div>"
-                f'<div style="font-size:0.75rem;color:#64748B;line-height:1.35;min-height:34px;margin-top:4px;">'
+                f'<div class="ai-tile-sub">'
                 f'Natural-language Q&A + {allowed_agent_count} authorized Gold {agent_noun}</div>'
-                f'<div style="font-size:0.70rem;color:#2563EB;font-weight:600;margin:6px 0 8px 0;">● Databricks Genie · Active</div>',
+                f'<div class="ai-tile-meta tone-info">● Databricks Genie · Active</div>',
                 unsafe_allow_html=True,
             )
             if "pages/07_AI_Business_Assistant.py" in auth_ctx.allowed_pages:
@@ -2263,13 +2255,13 @@ def render_persona_platform_tiles(
             health_tone = "warning" if any_denied else "neutral"
             all_tbl_noun = "table" if allowed_table_count == 1 else "tables"
             st.markdown(
-                f'<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">'
-                f'<strong style="font-size:0.86rem;color:#172B4D;">Data & Platform Health</strong>'
+                f'<div class="ai-tile-head">'
+                f'<span class="ai-tile-title">Data & Platform Health</span>'
                 f'{status_badge_html(health_badge, tone=health_tone)}'
                 f"</div>"
-                f'<div style="font-size:0.75rem;color:#64748B;line-height:1.35;min-height:34px;margin-top:4px;">'
+                f'<div class="ai-tile-sub">'
                 f'Schemas, row counts & freshness for {allowed_table_count} authorized {all_tbl_noun}</div>'
-                f'<div style="font-size:0.70rem;color:#64748B;font-weight:600;margin:6px 0 8px 0;">● Unity Catalog · OBO Scoped</div>',
+                f'<div class="ai-tile-meta">● Unity Catalog · OBO Scoped</div>',
                 unsafe_allow_html=True,
             )
             if "pages/08_Data_Platform_Health.py" in auth_ctx.allowed_pages:
@@ -2363,7 +2355,7 @@ def render_top_and_underperforming_properties(filtered: pd.DataFrame) -> None:
         top10 = filtered.nlargest(10, "total_noi")[
             ["property_id", "market_name", "property_type", "total_noi", "overall_occupancy_pct"]
         ].set_index("property_id")
-        st.bar_chart(top10["total_noi"], color="#0F9D83")
+        st.bar_chart(top10["total_noi"], color=CHART_COLORS["brand"])
 
     watchlist = filtered[
         (filtered["overall_occupancy_pct"] < LOW_OCCUPANCY_THRESHOLD_PCT)
@@ -2427,9 +2419,9 @@ def render_property_drilldown_and_insights(
         p_head_col, p_badge_col = st.columns([3, 1])
         with p_head_col:
             st.markdown(
-                f'<h2 style="font-size:1.35rem;font-weight:700;color:#172B4D;margin:0 0 4px 0;">'
+                f'<h2 class="ai-detail-title">'
                 f'Property {html.escape(str(prop_row["property_id"]))} — {html.escape(str(prop_row["market_name"]))}</h2>'
-                f'<div style="font-size:0.83rem;color:#64748B;">'
+                f'<div class="ai-detail-sub">'
                 f'{html.escape(str(prop_row["property_type"]))} · {int(prop_row["bedrooms"])} Bedrooms · Region {html.escape(str(prop_row.get("region", "N/A")))}</div>',
                 unsafe_allow_html=True,
             )
@@ -2485,7 +2477,7 @@ def render_property_drilldown_and_insights(
                         hist_idx[["occupancy_rate_pct"]].rename(
                             columns={"occupancy_rate_pct": "Occupancy (%)"}
                         ),
-                        color="#0F9D83",
+                        color=CHART_COLORS["brand"],
                     )
 
 
@@ -3044,7 +3036,7 @@ def render_portfolio_executive(auth_ctx: AuthorizationContext) -> None:
                 trend_df[["occupancy_pct"]].rename(
                     columns={"occupancy_pct": "Weighted Occupancy (%)"}
                 ),
-                color="#0F9D83",
+                color=CHART_COLORS["brand"],
             )
 
     if not latest_markets.empty:
@@ -3088,7 +3080,7 @@ def render_portfolio_executive(auth_ctx: AuthorizationContext) -> None:
                     latest_markets.sort_values("total_noi", ascending=False)
                     .set_index("market_name")[["total_noi"]]
                     .rename(columns={"total_noi": "Net Operating Income ($)"}),
-                    color="#0F9D83",
+                    color=CHART_COLORS["brand"],
                 )
 
     i_col, r_col = st.columns([1.15, 0.85])
@@ -3278,7 +3270,7 @@ def render_market_operations(auth_ctx: AuthorizationContext) -> None:
         ):
             st.bar_chart(
                 monthly.set_index("market_name")["occupancy_pct"].sort_values(ascending=False),
-                color="#3478C8",
+                color=CHART_COLORS["info"],
             )
     with ch2:
         with chart_card(
@@ -3571,7 +3563,7 @@ def render_asset_manager(auth_ctx: AuthorizationContext) -> None:
                         idx_m[["avg_monthly_rent"]].rename(
                             columns={"avg_monthly_rent": "Avg Monthly Rent ($)"}
                         ),
-                        color="#3478C8",
+                        color=CHART_COLORS["info"],
                     )
 
     render_property_drilldown_and_insights(
@@ -3775,7 +3767,7 @@ def render_maintenance_capex(auth_ctx: AuthorizationContext) -> None:
                     filtered_maint.groupby("market_name")["total_maintenance_cost"]
                     .sum()
                     .sort_values(ascending=False),
-                    color="#0F9D83",
+                    color=CHART_COLORS["brand"],
                 )
         with m_c2:
             with chart_card(
@@ -3786,7 +3778,7 @@ def render_maintenance_capex(auth_ctx: AuthorizationContext) -> None:
                     filtered_maint.groupby("market_name")["active_backlog"]
                     .sum()
                     .sort_values(ascending=False),
-                    color="#3478C8",
+                    color=CHART_COLORS["info"],
                 )
 
         attention_props = filtered_maint.sort_values(
@@ -3833,7 +3825,7 @@ def render_maintenance_capex(auth_ctx: AuthorizationContext) -> None:
                     .sort_values("capex_month")
                     .set_index("capex_month")
                 )
-                st.line_chart(trend_c["total_capex_amount"], color="#0F9D83")
+                st.line_chart(trend_c["total_capex_amount"], color=CHART_COLORS["brand"])
         with cx2:
             with chart_card(
                 title="CapEx by Improvement Category ($)",
@@ -3843,7 +3835,7 @@ def render_maintenance_capex(auth_ctx: AuthorizationContext) -> None:
                     filtered_capex.groupby("category")["total_capex_amount"]
                     .sum()
                     .sort_values(ascending=False),
-                    color="#3478C8",
+                    color=CHART_COLORS["info"],
                 )
 
     _render_dataset_registry_card(

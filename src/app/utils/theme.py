@@ -41,6 +41,13 @@ TOKENS: Dict[str, str] = {
     "shadow-lift": "0 6px 18px rgba(22, 35, 58, 0.08)",
 }
 
+# Chart accents for st.bar_chart / st.line_chart (Streamlit requires a literal hex,
+# so these are derived from TOKENS to keep a single source of truth).
+CHART_COLORS: Dict[str, str] = {
+    "brand": TOKENS["brand"],
+    "info": TOKENS["info"],
+}
+
 
 def _tokens_css() -> str:
     """Emit the ``--edip-*`` custom properties plus Streamlit theme vars."""
@@ -846,6 +853,38 @@ div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] > div[data-te
     flex: 1 1 auto !important;
     display: flex !important;
     flex-direction: column !important;
+}
+
+/* ============ 17. Persona workspace: tiles, queues, detail headers ============ */
+.ai-tile-head {
+    display: flex; justify-content: space-between; align-items: center; gap: 6px;
+}
+.ai-tile-title {
+    font-size: 0.86rem; font-weight: 700; color: var(--edip-ink);
+}
+.ai-tile-sub {
+    font-size: 0.75rem; color: var(--edip-secondary);
+    line-height: 1.35; min-height: 34px; margin-top: 4px;
+}
+.ai-tile-meta {
+    font-size: 0.70rem; font-weight: 600; margin: 6px 0 8px 0;
+    color: var(--edip-secondary);
+}
+.ai-tile-meta.tone-success { color: var(--edip-success); }
+.ai-tile-meta.tone-info { color: var(--edip-info-text); }
+.ai-queue-title {
+    font-size: 0.86rem; font-weight: 700; color: var(--edip-ink);
+    line-height: 1.3; margin-bottom: 3px;
+}
+.ai-queue-sub {
+    font-size: 0.76rem; color: var(--edip-secondary); margin-bottom: 6px;
+}
+.ai-detail-title {
+    font-size: 1.15rem; font-weight: 700; color: var(--edip-ink);
+    letter-spacing: -0.01em; margin: 2px 0 6px 0; line-height: 1.3;
+}
+.ai-detail-sub {
+    font-size: 0.83rem; color: var(--edip-secondary);
 }
 """
 
