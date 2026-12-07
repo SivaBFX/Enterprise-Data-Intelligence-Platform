@@ -13,10 +13,16 @@ import streamlit as st
 
 from utils.approvals import (
     DOMAIN_LABELS,
+    STATUS_CHANGES_REQUESTED,
     STATUS_PENDING,
+    compute_aging_days,
+    compute_risk_indicators,
     list_inbox_requests,
+    process_approval_action,
     process_batch_approvals,
     render_approval_card,
+    render_decision_timeline,
+    request_origin_label,
 )
 from utils.authorization import require_authorized_page
 from utils.ui import (
@@ -47,6 +53,32 @@ def _request_row(item: Dict[str, Any], state: Dict[str, Any]) -> str:
     )
 
 
+def _risk_summary(chips: List[Dict[str, Any]]) -> str:
+    """Flatten risk chips into one scannable triage-table cell."""
+    labels = [str(c.get("label")) for c in chips if c.get("label")]
+    return "; ".join(labels) if labels else "—"
+
+
+def _triage_rows(pairs: List[Tuple[Dict[str, Any], Dict[str, Any]]]) -> List[Dict[str, Any]]:
+    """Compact triage rows for the reviewer queue: scannable before committing."""
+    rows: List[Dict[str, Any]] = []
+    for item, state in pairs:
+        aging = compute_aging_days(state)
+        rows.append(
+            {
+                "Request": item.get("title", ""),
+                "Domain": DOMAIN_LABELS.get(str(item.get("domain") or ""), ""),
+                "Amount": item.get("primary_metric_value", ""),
+                "Stage": state.get("awaiting_stage_label", ""),
+                "Origin": request_origin_label(item),
+                "Waiting (days)": aging if aging is not None else "",
+                "Risk": _risk_summary(compute_risk_indicators(item, state)),
+                "Status": state.get("label", ""),
+            }
+        )
+    return rows
+
+
 def _render_decisions_table(pairs: List[Tuple[Dict[str, Any], Dict[str, Any]]]) -> None:
     """Render decided requests with their latest decision context."""
     if not pairs:
@@ -72,13 +104,7 @@ def _render_decisions_table(pairs: List[Tuple[Dict[str, Any], Dict[str, Any]]]) 
     st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
     for item, state in pairs[:5]:
         with st.expander(f"Timeline — {item.get('title', '')}"):
-            for event in reversed(list(state.get("history") or [])):
-                ts = str(event.get("created_at") or "")[:16].replace("T", " ")
-                st.markdown(
-                    f"**{ts} UTC** · {html.escape(str(event.get('actor_name') or 'System'))} · "
-                    f"{html.escape(str(event.get('action') or '').replace('_', ' '))}"
-                    + (f' — "{html.escape(str(event.get("comment") or ""))}"' if event.get("comment") else "")
-                )
+            render_decision_timeline(state)
 
 
 def main() -> None:
@@ -116,23 +142,41 @@ def main() -> None:
     my_submissions = buckets["my_submissions"]
     decisions = buckets["recent_decisions"]
 
+    aging_review = sum(
+        1
+        for _, state in pending_review
+        if (compute_aging_days(state) or 0) >= 7
+    )
+
     render_kpi_row(
         [
-            {"label": "Awaiting my review", "value": str(len(pending_review)), "delta": None},
-            {"label": "My open submissions", "value": str(len(my_submissions)), "delta": None},
-            {"label": "Recent decisions", "value": str(len(decisions)), "delta": None},
+            {
+                "label": "Awaiting my review",
+                "value": str(len(pending_review)),
+                "caption": f"{aging_review} aging past 7 days" if aging_review else "All within SLA",
+            },
+            {
+                "label": "My open submissions",
+                "value": str(len(my_submissions)),
+                "caption": "Live status until decided",
+            },
+            {
+                "label": "Recent decisions",
+                "value": str(len(decisions)),
+                "caption": "Full audit trail retained",
+            },
         ]
     )
 
     tabs = st.tabs(
         [
-            f"Pending My Review ({len(pending_review)})",
+            f"Needs My Review ({len(pending_review)})",
             f"My Submissions ({len(my_submissions)})",
             f"Decisions ({len(decisions)})",
         ]
     )
 
-    # --- Pending my review -------------------------------------------------
+    # --- Needs my review (triage-first) ------------------------------------
     with tabs[0]:
         if not pending_review:
             render_empty_state(
@@ -142,38 +186,89 @@ def main() -> None:
             )
         else:
             render_section_header(
-                title="Batch Actions",
-                subtitle="Approve every selected request you hold stage authority for. Stage chains and quorums still apply per request.",
+                title="Review queue",
+                subtitle="Select a row to open the full request detail, evidence, and approval chain below.",
+                badge=f"{len(pending_review)} awaiting review",
+                badge_tone="warning",
+            )
+            triage_df = pd.DataFrame(_triage_rows(pending_review))
+            selected_rows: List[int] = []
+            try:
+                selection_event = st.dataframe(
+                    triage_df,
+                    use_container_width=True,
+                    hide_index=True,
+                    on_select="rerun",
+                    selection_mode="single-row",
+                )
+                selected_rows = list(selection_event.selection.rows)
+            except TypeError:
+                st.dataframe(triage_df, use_container_width=True, hide_index=True)
+                labels = [
+                    f"{idx + 1}. {_request_row(i, s)}"
+                    for idx, (i, s) in enumerate(pending_review)
+                ]
+                pick = st.selectbox("Open approval request", labels, key="inbox_fallback_pick")
+                if pick:
+                    selected_rows = [labels.index(pick)]
+
+            if selected_rows:
+                sel_item, _sel_state = pending_review[selected_rows[0]]
+                render_approval_card(auth_ctx, sel_item, str(sel_item.get("domain") or ""), PAGE_PATH)
+            else:
+                st.info("Select a request in the queue above to review its detail and take action.")
+
+            render_section_header(
+                title="Batch actions",
+                subtitle="Apply one decision to every selected request you hold stage authority for. Stage chains and quorums still apply per request.",
+                compact=True,
             )
             selectable = {f"{_request_row(i, s)}": (i, s) for i, s in pending_review}
             chosen = st.multiselect(
-                "Select requests to approve",
+                "Select requests",
                 list(selectable.keys()),
                 key="inbox_batch_select",
             )
             batch_comment = st.text_area(
-                "Batch reviewer comment",
+                "Batch reviewer comment (required for requesting changes)",
                 key="inbox_batch_comment",
-                placeholder="Optional comment applied to all selected approvals...",
+                placeholder="Optional for approvals; required when requesting changes...",
                 height=68,
             )
-            if st.button("Approve Selected", key="inbox_batch_approve", type="primary"):
-                items = [selectable[label][0] for label in chosen]
-                results = process_batch_approvals(
-                    auth_ctx,
-                    items,
-                    comment=batch_comment,
-                    page_path=PAGE_PATH,
-                    action="approve",
-                )
-                ok = sum(1 for _, res in results if res != "error" and "error" not in res)
-                st.success(f"Applied approvals to {ok}/{len(results)} selected requests.")
-                for rid, res in results:
-                    st.write(f"• {rid}: {res}")
-                st.rerun()
-
-            for item, state in pending_review:
-                render_approval_card(auth_ctx, item, str(item.get("domain") or ""), PAGE_PATH)
+            b1, b2 = st.columns(2)
+            with b1:
+                if st.button("Approve Selected", key="inbox_batch_approve", type="primary", use_container_width=True):
+                    items = [selectable[label][0] for label in chosen]
+                    results = process_batch_approvals(
+                        auth_ctx,
+                        items,
+                        comment=batch_comment,
+                        page_path=PAGE_PATH,
+                        action="approve",
+                    )
+                    ok = sum(1 for _, res in results if "error" not in res)
+                    st.success(f"Applied approvals to {ok}/{len(results)} selected requests.")
+                    for rid, res in results:
+                        st.write(f"• {rid}: {res}")
+                    st.rerun()
+            with b2:
+                if st.button("Request Changes on Selected", key="inbox_batch_changes", type="secondary", use_container_width=True):
+                    if not batch_comment.strip():
+                        st.warning("A reviewer comment is required when requesting changes.")
+                    else:
+                        items = [selectable[label][0] for label in chosen]
+                        results = process_batch_approvals(
+                            auth_ctx,
+                            items,
+                            comment=batch_comment,
+                            page_path=PAGE_PATH,
+                            action="request_changes",
+                        )
+                        ok = sum(1 for _, res in results if "error" not in res)
+                        st.success(f"Requested changes on {ok}/{len(results)} selected requests.")
+                        for rid, res in results:
+                            st.write(f"• {rid}: {res}")
+                        st.rerun()
 
     # --- My submissions ----------------------------------------------------
     with tabs[1]:
@@ -183,30 +278,73 @@ def main() -> None:
                 "Requests you submit from the Property, Maintenance, or CapEx pages appear here with live status until a decision lands.",
                 tone="success",
             )
-        for item, state in my_submissions:
-            badge = status_badge_html(state.get("label", "Pending"), tone=state.get("tone", "warning"))
-            st.markdown(
-                f'<div style="display:flex;justify-content:space-between;align-items:center;">'
-                f'<div><strong>{html.escape(str(item.get("title", "")))}</strong> — '
-                f'{html.escape(str(item.get("primary_metric_value", "")))}</div>'
-                f'<div>{badge}</div></div>',
-                unsafe_allow_html=True,
+        else:
+            submission_note = st.text_area(
+                "Submission note",
+                key="inbox_submission_note",
+                placeholder="Required when resubmitting a revised proposal...",
+                height=64,
             )
-            if state.get("awaiting_stage_label") and state.get("status") == STATUS_PENDING:
-                st.caption(
-                    f"Awaiting: {state['awaiting_stage_label']} "
-                    f"(personas: {', '.join(state.get('awaiting_personas') or [])})"
+            for item, state in my_submissions:
+                badge = status_badge_html(state.get("label", "Pending"), tone=state.get("tone", "warning"))
+                origin = status_badge_html(request_origin_label(item), tone="info")
+                st.markdown(
+                    f'<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">'
+                    f'<div><strong>{html.escape(str(item.get("title", "")))}</strong> — '
+                    f'{html.escape(str(item.get("primary_metric_value", "")))}</div>'
+                    f'<div style="display:flex;gap:6px;">{origin}{badge}</div></div>',
+                    unsafe_allow_html=True,
                 )
-            if state.get("comment"):
-                st.caption(f"Latest reviewer note: \"{state['comment']}\"")
-            with st.expander("Decision timeline"):
-                for event in reversed(list(state.get("history") or [])):
-                    ts = str(event.get("created_at") or "")[:16].replace("T", " ")
-                    st.markdown(
-                        f"**{ts} UTC** · {html.escape(str(event.get('actor_name') or 'System'))} · "
-                        f"{html.escape(str(event.get('action') or '').replace('_', ' '))}"
+                if state.get("awaiting_stage_label") and str(state.get("status")) == STATUS_PENDING:
+                    st.caption(
+                        f"Awaiting: {state['awaiting_stage_label']} "
+                        f"(personas: {', '.join(state.get('awaiting_personas') or [])})"
                     )
-            st.divider()
+                if state.get("comment"):
+                    st.caption(f"Latest reviewer note: \"{state['comment']}\"")
+                status = str(state.get("status"))
+                rid = str(item.get("id") or "")
+                a1, a2 = st.columns(2)
+                with a1:
+                    if status == STATUS_CHANGES_REQUESTED and st.button(
+                        "Resubmit Revised Proposal",
+                        key=f"inbox_sub_resubmit_{rid}",
+                        type="primary",
+                        use_container_width=True,
+                    ):
+                        try:
+                            process_approval_action(
+                                auth_ctx,
+                                item,
+                                "resubmit",
+                                comment=submission_note,
+                                page_path=None,
+                            )
+                            st.success("Resubmitted for governance review.")
+                            st.rerun()
+                        except (PermissionError, ValueError) as exc:
+                            st.error(str(exc))
+                with a2:
+                    if status in (STATUS_PENDING, STATUS_CHANGES_REQUESTED) and st.button(
+                        "Withdraw Request",
+                        key=f"inbox_sub_withdraw_{rid}",
+                        type="secondary",
+                        use_container_width=True,
+                    ):
+                        try:
+                            process_approval_action(
+                                auth_ctx,
+                                item,
+                                "withdraw",
+                                comment=submission_note,
+                                page_path=None,
+                            )
+                            st.success("Request withdrawn.")
+                            st.rerun()
+                        except (PermissionError, ValueError) as exc:
+                            st.error(str(exc))
+                render_decision_timeline(state)
+                st.divider()
 
     # --- Decisions ---------------------------------------------------------
     with tabs[2]:

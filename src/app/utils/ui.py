@@ -2070,6 +2070,193 @@ section[data-testid="stSidebar"] .ai-nav-soon-tag {
     border-radius: 12px !important;
     box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px rgba(15, 23, 42, 0.05) !important;
 }
+
+/* --- Approval workflow components (2026 approval redesign) --- */
+.ai-approval-header-badges {
+    display: flex !important;
+    align-items: center !important;
+    gap: 6px !important;
+    flex-wrap: wrap !important;
+    justify-content: flex-end !important;
+}
+
+.ai-appr-grid {
+    display: grid !important;
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    gap: 12px !important;
+    margin: 10px 0 4px 0 !important;
+}
+
+.ai-appr-metric-label {
+    font-size: 0.66rem !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.05em !important;
+    text-transform: uppercase !important;
+    color: #64748B !important;
+    margin-bottom: 3px !important;
+}
+
+.ai-appr-metric-value {
+    font-size: 1.02rem !important;
+    font-weight: 700 !important;
+    color: #172B4D !important;
+    letter-spacing: -0.01em !important;
+    font-variant-numeric: tabular-nums !important;
+}
+
+.ai-appr-chip-row {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    gap: 6px !important;
+    margin: 8px 0 2px 0 !important;
+}
+
+/* Visual stage stepper */
+.ai-appr-stepper {
+    display: flex !important;
+    align-items: flex-start !important;
+    flex-wrap: wrap !important;
+    gap: 0 !important;
+    margin-top: 6px !important;
+}
+
+.ai-appr-step {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    text-align: center !important;
+    min-width: 110px !important;
+    max-width: 150px !important;
+    flex: 0 1 auto !important;
+}
+
+.ai-appr-step-circle {
+    width: 28px !important;
+    height: 28px !important;
+    border-radius: 999px !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    font-size: 0.74rem !important;
+    font-weight: 700 !important;
+    border: 2px solid #CBD5E1 !important;
+    background: #F8FAFC !important;
+    color: #64748B !important;
+    transition: all 0.15s ease !important;
+}
+
+.ai-appr-step.done .ai-appr-step-circle {
+    background: #0F9D83 !important;
+    border-color: #0F9D83 !important;
+    color: #FFFFFF !important;
+}
+
+.ai-appr-step.active .ai-appr-step-circle {
+    background: #FFFFFF !important;
+    border-color: #0F9D83 !important;
+    color: #0C806A !important;
+    box-shadow: 0 0 0 3px rgba(15, 157, 131, 0.16) !important;
+}
+
+.ai-appr-step-label {
+    font-size: 0.72rem !important;
+    font-weight: 650 !important;
+    color: #172B4D !important;
+    margin-top: 6px !important;
+    line-height: 1.25 !important;
+}
+
+.ai-appr-step-meta {
+    font-size: 0.66rem !important;
+    color: #64748B !important;
+    margin-top: 2px !important;
+    line-height: 1.3 !important;
+}
+
+.ai-appr-connector {
+    flex: 1 1 22px !important;
+    min-width: 22px !important;
+    max-width: 90px !important;
+    height: 2px !important;
+    background: #E2E8F0 !important;
+    border-radius: 2px !important;
+    margin-top: 13px !important;
+}
+
+.ai-appr-connector.done {
+    background: #0F9D83 !important;
+}
+
+/* Vertical decision timeline */
+.ai-appr-timeline {
+    display: flex !important;
+    flex-direction: column !important;
+}
+
+.ai-appr-tl-item {
+    display: flex !important;
+    gap: 12px !important;
+    padding: 8px 0 !important;
+    position: relative !important;
+}
+
+.ai-appr-tl-item:not(:last-child)::before {
+    content: "" !important;
+    position: absolute !important;
+    left: 5px !important;
+    top: 26px !important;
+    bottom: -6px !important;
+    width: 2px !important;
+    background: #E2E8F0 !important;
+}
+
+.ai-appr-tl-dot {
+    width: 12px !important;
+    height: 12px !important;
+    border-radius: 999px !important;
+    flex-shrink: 0 !important;
+    margin-top: 4px !important;
+}
+
+.ai-appr-tl-head {
+    font-size: 0.78rem !important;
+    color: #172B4D !important;
+    font-weight: 650 !important;
+    line-height: 1.3 !important;
+}
+
+.ai-appr-tl-meta {
+    font-size: 0.68rem !important;
+    color: #64748B !important;
+    margin-top: 1px !important;
+}
+
+.ai-appr-tl-comment {
+    font-size: 0.76rem !important;
+    color: #334155 !important;
+    margin-top: 4px !important;
+    background: #F8FAFC !important;
+    border: 1px solid #E2E8F0 !important;
+    border-radius: 8px !important;
+    padding: 6px 10px !important;
+    line-height: 1.45 !important;
+}
+
+/* Triage table rows (compact inbox queue) */
+.ai-appr-triage-note {
+    font-size: 0.72rem !important;
+    color: #64748B !important;
+}
+
+@media (max-width: 640px) {
+    .ai-appr-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    }
+
+    .ai-appr-step {
+        min-width: 88px !important;
+    }
+}
 </style>
         """
     )
