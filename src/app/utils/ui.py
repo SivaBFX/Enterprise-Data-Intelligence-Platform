@@ -2523,8 +2523,10 @@ section[data-testid="stSidebar"] div[data-testid="stSidebarUserContent"] {
     color: var(--dbx-ink) !important;
 }
 section[data-testid="stSidebar"] {
-    width: 264px !important; min-width: 264px !important; max-width: 264px !important;
     border-right: 1px solid #303030 !important; box-shadow: none !important;
+}
+section[data-testid="stSidebar"]:not([aria-expanded="false"]) {
+    width: 264px !important; min-width: 264px !important; max-width: 264px !important;
 }
 section[data-testid="stSidebar"] > div:first-child,
 section[data-testid="stSidebar"] div[data-testid="stSidebarContent"] {
