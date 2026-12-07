@@ -251,7 +251,7 @@ section[data-testid="stSidebar"]:not([aria-expanded="false"]) {
     width: 268px !important;
 }
 
-/* Eliminate the empty gap at the top of the sidebar */
+/* Eliminate the empty gap at the top and distribute height across the sidebar */
 section[data-testid="stSidebar"],
 section[data-testid="stSidebar"] > div,
 section[data-testid="stSidebar"] div[data-testid="stSidebarContent"],
@@ -267,17 +267,44 @@ div[data-testid="stSidebarHeader"] {
     align-items: center !important;
     justify-content: flex-end !important;
     background-color: #FFFFFF !important;
-    height: 1.75rem !important;
-    min-height: 1.75rem !important;
-    padding: 0.2rem 0.65rem 0 0.65rem !important;
+    height: 1.5rem !important;
+    min-height: 1.5rem !important;
+    padding: 0.15rem 0.65rem 0 0.65rem !important;
     margin: 0 !important;
 }
 
 section[data-testid="stSidebar"] > div:first-child,
 section[data-testid="stSidebar"] div[data-testid="stSidebarContent"] {
     background-color: #FFFFFF !important;
-    padding-left: 0.85rem !important;
-    padding-right: 0.85rem !important;
+    padding: 0 0.85rem 0.75rem 0.85rem !important;
+    display: flex !important;
+    flex-direction: column !important;
+    min-height: 100dvh !important;
+    overflow-y: auto !important;
+}
+
+section[data-testid="stSidebar"] div[data-testid="stSidebarUserContent"] {
+    flex: 1 1 auto !important;
+    display: flex !important;
+    flex-direction: column !important;
+    padding: 0 !important;
+}
+
+section[data-testid="stSidebar"] div[data-testid="stSidebarUserContent"] div[data-testid="stVerticalBlock"] {
+    flex: 1 1 auto !important;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: flex-start !important;
+    gap: clamp(0.18rem, 0.45vh, 0.35rem) !important;
+}
+
+section[data-testid="stSidebar"] div[data-testid="stVerticalBlock"] > div {
+    margin: 0 !important;
+}
+
+section[data-testid="stSidebar"] div[data-testid="stMarkdownContainer"] {
+    margin: 0 !important;
+    padding: 0 !important;
 }
 
 section[data-testid="stSidebar"] div[data-testid="stSidebarCollapseButton"] button {
@@ -289,9 +316,9 @@ section[data-testid="stSidebar"] div[data-testid="stSidebarCollapseButton"] butt
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 0.75rem 0.45rem 0.85rem 0.45rem;
+    padding: 0.55rem 0.45rem 0.70rem 0.45rem;
     border-bottom: 1px solid #EAECF0;
-    margin-bottom: 0.65rem;
+    margin-bottom: 0.15rem;
 }
 
 .saas-brand-icon {
@@ -324,19 +351,24 @@ section[data-testid="stSidebar"] div[data-testid="stSidebarCollapseButton"] butt
     margin-top: 1px;
 }
 
-/* Nav group labels: strictly left-aligned */
+/* Nav group labels: tightly paired with links, balanced separation between groups */
 .saas-nav-group-label {
     color: #94A3B8;
     font-size: 0.64rem;
     font-weight: 700;
     letter-spacing: 0.08em;
     text-transform: uppercase;
-    padding: 0.65rem 0.65rem 0.2rem 0.65rem;
-    margin-top: 0.15rem;
+    padding: 0.35rem 0.65rem 0.10rem 0.65rem;
+    margin: 0 !important;
+    line-height: 1.2;
     text-align: left !important;
 }
 
-/* Sidebar navigation links: strictly left-aligned */
+section[data-testid="stSidebar"] div[data-testid="stVerticalBlock"] > div:has(div[data-testid="stPageLink"]) ~ div:has(.saas-nav-group-label) {
+    margin-top: clamp(0.45rem, 1.8vh, 1.15rem) !important;
+}
+
+/* Sidebar navigation links: strictly left-aligned with responsive comfort */
 section[data-testid="stSidebar"] div[data-testid="stPageLink"] {
     width: 100% !important;
     text-align: left !important;
@@ -346,9 +378,9 @@ section[data-testid="stSidebar"] div[data-testid="stPageLink"] a {
     background-color: transparent !important;
     border: 1px solid transparent !important;
     border-radius: 6px !important;
-    padding: 0.32rem 0.65rem !important;
-    min-height: 32px !important;
-    height: 32px !important;
+    padding: clamp(0.32rem, 0.7vh, 0.46rem) 0.65rem !important;
+    min-height: 34px !important;
+    height: auto !important;
     color: #475569 !important;
     text-decoration: none !important;
     display: flex !important;
@@ -426,14 +458,19 @@ section[data-testid="stSidebar"] .ai-nav-pill-planned {
     font-size: 0.80rem !important;
 }
 
-/* Sidebar bottom graphic and tagline */
+/* Sidebar bottom graphic and tagline: anchored cleanly to the bottom of sidebar */
+section[data-testid="stSidebar"] div[data-testid="stSidebarUserContent"] div[data-testid="stVerticalBlock"] > div:has(.saas-sidebar-footer) {
+    margin-top: auto !important;
+    padding-top: 0.75rem !important;
+}
+
 .saas-sidebar-footer {
-    padding: 1rem 0.5rem 0.5rem 0.5rem;
-    margin-top: 1.5rem;
+    padding: 0.75rem 0.5rem 0.25rem 0.5rem;
+    margin-top: 0.35rem;
     border-top: 1px solid #EAECF0;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 6px;
 }
 
 .saas-sidebar-tagline {
