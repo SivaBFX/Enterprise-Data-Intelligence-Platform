@@ -1273,6 +1273,114 @@ section[data-testid="stSidebar"] .saas-sidebar-footer { display: none !important
     section[data-testid="stSidebar"] div[data-testid="stPageLink"] a p,
     section[data-testid="stSidebar"] div[data-testid="stPageLink"] a span { font-size: 0.7rem !important; }
 }
+
+/* Sidebar fit: fill the available height with navigation and remove collapse UI. */
+section[data-testid="stSidebar"] header[data-testid="stSidebarHeader"],
+section[data-testid="stSidebar"] div[data-testid="stSidebarHeader"],
+header[data-testid="stSidebarHeader"],
+div[data-testid="stSidebarHeader"],
+section[data-testid="stSidebar"] button[data-testid="stSidebarCollapseButton"],
+section[data-testid="stSidebar"] div[data-testid="stSidebarCollapseButton"] {
+    display: none !important;
+    width: 0 !important;
+    height: 0 !important;
+    min-height: 0 !important;
+    max-height: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    border: 0 !important;
+    overflow: hidden !important;
+}
+section[data-testid="stSidebar"] > div:first-child,
+section[data-testid="stSidebar"] div[data-testid="stSidebarContent"] {
+    padding-top: 0 !important;
+    margin-top: 0 !important;
+    overflow: hidden !important;
+    overflow-y: hidden !important;
+}
+section[data-testid="stSidebar"] div[data-testid="stSidebarUserContent"] {
+    position: relative !important;
+    height: 100vh !important;
+    max-height: 100vh !important;
+    min-height: 100vh !important;
+    padding: 0 .75rem !important;
+    overflow: hidden !important;
+}
+section[data-testid="stSidebar"] div[data-testid="stSidebarUserContent"] > div[data-testid="stVerticalBlock"] {
+    position: relative !important;
+    height: 100% !important;
+    min-height: 100% !important;
+    display: block !important;
+    overflow: hidden !important;
+}
+section[data-testid="stSidebar"] .saas-sidebar-brand {
+    position: relative !important;
+    height: 48px !important;
+    min-height: 48px !important;
+    padding: .42rem .35rem .5rem !important;
+    margin: 0 !important;
+    border-bottom: 1px solid #343434 !important;
+}
+section[data-testid="stSidebar"] div[class*="st-key-workspace_sidebar_groups"] {
+    position: absolute !important;
+    top: 3.25rem !important;
+    bottom: .55rem !important;
+    left: .75rem !important;
+    right: .75rem !important;
+    width: auto !important;
+    height: auto !important;
+    min-height: 0 !important;
+    flex: none !important;
+    display: flex !important;
+    overflow: hidden !important;
+}
+section[data-testid="stSidebar"] div[class*="st-key-workspace_sidebar_groups"] > div[data-testid="stVerticalBlock"] {
+    width: 100% !important;
+    height: 100% !important;
+    min-height: 0 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: space-between !important;
+    gap: 0 !important;
+    padding: .25rem 0 0 !important;
+    overflow: hidden !important;
+}
+section[data-testid="stSidebar"] div[class*="st-key-workspace_sidebar_group_"] {
+    flex: 0 0 auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+}
+section[data-testid="stSidebar"] div[class*="st-key-workspace_sidebar_group_"] > div[data-testid="stVerticalBlock"] {
+    gap: 0 !important;
+}
+section[data-testid="stSidebar"] .saas-nav-group-label {
+    padding: .28rem .55rem .08rem !important;
+    line-height: 1 !important;
+    font-size: .59rem !important;
+}
+section[data-testid="stSidebar"] div[data-testid="stPageLink"] {
+    margin: 0 !important;
+    padding: 0 !important;
+}
+section[data-testid="stSidebar"] div[data-testid="stPageLink"] a {
+    min-height: 27px !important;
+    height: 27px !important;
+    padding: 0 .55rem !important;
+}
+section[data-testid="stSidebar"] div[data-testid="stPageLink"] a p,
+section[data-testid="stSidebar"] div[data-testid="stPageLink"] a span {
+    font-size: .71rem !important;
+    line-height: 1 !important;
+}
+section[data-testid="stSidebar"] .saas-sidebar-footer { display: none !important; }
+@media (max-height: 620px) {
+    section[data-testid="stSidebar"] .saas-sidebar-brand { height: 42px !important; min-height: 42px !important; }
+    section[data-testid="stSidebar"] div[class*="st-key-workspace_sidebar_groups"] { top: 2.9rem !important; }
+    section[data-testid="stSidebar"] .saas-nav-group-label { font-size: .56rem !important; padding-top: .18rem !important; }
+    section[data-testid="stSidebar"] div[data-testid="stPageLink"] a { min-height: 23px !important; height: 23px !important; }
+    section[data-testid="stSidebar"] div[data-testid="stPageLink"] a p,
+    section[data-testid="stSidebar"] div[data-testid="stPageLink"] a span { font-size: .67rem !important; }
+}
 '''
 
 def get_theme_css() -> str:
