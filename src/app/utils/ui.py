@@ -2436,6 +2436,209 @@ hr { border-color: var(--ai-border) !important; }
     *, *::before, *::after { scroll-behavior: auto !important; transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
 }
 
+
+/* Workspace shell inspired by the Databricks Analytics and AI workspace. */
+:root {
+    --ai-bg: #F7F8FA;
+    --ai-surface: #FFFFFF;
+    --ai-surface-subtle: #F4F5F7;
+    --ai-border: #E4E6EA;
+    --ai-border-strong: #C9CDD4;
+    --ai-text: #1F2328;
+    --ai-body: #3B4148;
+    --ai-muted: #6B7178;
+    --ai-green: #FF5A36;
+    --ai-green-hover: #E94C2B;
+    --ai-green-soft: #FFF0EC;
+    --ai-green-border: #FFC4B5;
+    --primary-color: #FF3621;
+    color-scheme: light;
+}
+body, .stApp, div[data-testid="stAppViewContainer"], div[data-testid="stMain"] {
+    background: #F7F8FA !important;
+    color: #1F2328 !important;
+    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif !important;
+}
+.main .block-container, div[data-testid="stMainBlockContainer"], .stMainBlockContainer {
+    max-width: 1680px !important;
+    padding: 1.25rem 2rem 3rem !important;
+}
+header[data-testid="stHeader"] {
+    height: 0 !important;
+    min-height: 0 !important;
+    background: transparent !important;
+}
+header[data-testid="stHeader"] > div { height: 0 !important; }
+div[class*="st-key-databricks_workspace_topbar"] {
+    position: sticky !important;
+    top: 0 !important;
+    z-index: 110 !important;
+    background: rgba(255, 255, 255, 0.98) !important;
+    border: 1px solid #E4E6EA !important;
+    border-radius: 10px !important;
+    padding: 0.58rem 0.8rem !important;
+    margin: 0 0 1.1rem !important;
+    box-shadow: 0 2px 8px rgba(31, 35, 40, 0.045) !important;
+    backdrop-filter: blur(10px);
+}
+.dbx-topbar-brand {
+    min-height: 38px;
+    display: flex;
+    align-items: center;
+    gap: 0.68rem;
+    color: #24292F;
+    white-space: nowrap;
+    overflow: hidden;
+}
+.dbx-brand-mark {
+    width: 32px;
+    height: 32px;
+    display: inline-flex;
+    flex: 0 0 32px;
+    align-items: center;
+    justify-content: center;
+    color: #FF3621;
+}
+.dbx-topbar-app-name {
+    color: #24292F;
+    font-size: 0.88rem;
+    font-weight: 650;
+    letter-spacing: -0.015em;
+}
+.dbx-topbar-divider { height: 22px; width: 1px; background: #E4E6EA; margin: 0 0.15rem; }
+.dbx-topbar-breadcrumbs {
+    min-width: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    overflow: hidden;
+    font-size: 0.8rem;
+}
+.dbx-crumb-workspace { color: #6B7178; overflow: hidden; text-overflow: ellipsis; }
+.dbx-crumb-separator { color: #9AA0A6; }
+.dbx-crumb-current { color: #24292F; font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.dbx-topbar-user { height: 38px; display: flex; align-items: center; justify-content: flex-end; }
+.top-nav-avatar {
+    width: 30px !important; height: 30px !important;
+    background: #ECEEF1 !important; color: #3B4148 !important;
+    border: 1px solid #D8DCE2 !important;
+    font-size: 0.7rem !important; font-weight: 650 !important;
+}
+.top-nav-avatar-chevron { color: #6B7178 !important; }
+div.stButton > button[key*="top_sync_"] {
+    height: 32px !important; min-height: 32px !important;
+    border: 1px solid #D8DCE2 !important; border-radius: 7px !important;
+    color: #3B4148 !important; background: #FFFFFF !important;
+    font-size: 0.73rem !important; font-weight: 550 !important;
+}
+div.stButton > button[key*="top_sync_"]:hover {
+    background: #F7F8FA !important; border-color: #AEB4BC !important;
+}
+section[data-testid="stSidebar"] {
+    background: #FFFFFF !important;
+    border-right: 1px solid #E4E6EA !important;
+    box-shadow: none !important;
+}
+section[data-testid="stSidebar"]:not([aria-expanded="false"]) {
+    width: 264px !important; min-width: 264px !important; max-width: 264px !important;
+}
+section[data-testid="stSidebar"] > div:first-child,
+section[data-testid="stSidebar"] div[data-testid="stSidebarContent"] {
+    background: #FFFFFF !important;
+    padding-left: 0.85rem !important; padding-right: 0.85rem !important;
+}
+.saas-sidebar-brand {
+    margin: 0 0 0.65rem !important; padding: 0.85rem 0.45rem 1rem !important;
+    border-bottom: 1px solid #E4E6EA !important;
+}
+.saas-brand-icon {
+    width: 34px !important; height: 34px !important;
+    border-radius: 8px !important;
+    background: #FF3621 !important;
+    box-shadow: none !important;
+}
+.saas-brand-title { color: #24292F !important; font-size: 0.88rem !important; }
+.saas-brand-subtitle { color: #6B7178 !important; font-size: 0.68rem !important; }
+.saas-nav-group-label {
+    color: #737980 !important;
+    font-size: 0.64rem !important;
+    font-weight: 650 !important;
+    letter-spacing: 0.075em !important;
+    padding-top: 0.9rem !important;
+}
+section[data-testid="stSidebar"] div[data-testid="stPageLink"] a {
+    min-height: 36px !important; height: 36px !important;
+    padding: 0 0.65rem !important; border-radius: 7px !important;
+    color: #3B4148 !important; gap: 0.65rem !important;
+}
+section[data-testid="stSidebar"] div[data-testid="stPageLink"] a p,
+section[data-testid="stSidebar"] div[data-testid="stPageLink"] a span {
+    color: #3B4148 !important; font-size: 0.78rem !important; font-weight: 500 !important;
+}
+section[data-testid="stSidebar"] div[data-testid="stPageLink"] a:hover {
+    background: #F4F5F7 !important; border-color: transparent !important;
+}
+section[data-testid="stSidebar"] div[data-testid="stPageLink"] a[aria-current="page"] {
+    background: #FFF0EC !important; border-color: #FFE1D8 !important;
+    color: #B63825 !important;
+}
+section[data-testid="stSidebar"] div[data-testid="stPageLink"] a[aria-current="page"] p,
+section[data-testid="stSidebar"] div[data-testid="stPageLink"] a[aria-current="page"] span,
+section[data-testid="stSidebar"] div[data-testid="stPageLink"] a[aria-current="page"] svg {
+    color: #B63825 !important; fill: #B63825 !important; font-weight: 650 !important;
+}
+.saas-sidebar-footer {
+    margin-top: 1rem !important; padding: 0.8rem 0.5rem 0.2rem !important;
+    border-top: 1px solid #E4E6EA !important;
+}
+.ai-page-header {
+    background: #FFFFFF !important;
+    border: 1px solid #E4E6EA !important;
+    border-radius: 10px !important;
+    padding: 1.25rem 1.4rem !important;
+    margin: 0 0 1.25rem !important;
+    box-shadow: 0 1px 2px rgba(31, 35, 40, 0.025) !important;
+}
+.ai-page-title { color: #24292F !important; font-size: 1.55rem !important; font-weight: 650 !important; }
+.ai-page-eyebrow { color: #B63825 !important; font-size: 0.66rem !important; letter-spacing: 0.09em !important; }
+.ai-page-desc { color: #6B7178 !important; font-size: 0.84rem !important; }
+.ai-section-title { color: #24292F !important; font-size: 0.96rem !important; font-weight: 650 !important; }
+.ai-kpi-card, .ai-kpi-grid > .ai-kpi-card, div[data-testid="stMetric"] {
+    background: #FFFFFF !important;
+    border: 1px solid #E4E6EA !important;
+    border-radius: 8px !important;
+    box-shadow: 0 1px 2px rgba(31, 35, 40, 0.025) !important;
+}
+.ai-kpi-grid > .ai-kpi-card:nth-child(4n+1),
+.ai-kpi-grid > .ai-kpi-card:nth-child(4n+2),
+.ai-kpi-grid > .ai-kpi-card:nth-child(4n+3),
+.ai-kpi-grid > .ai-kpi-card:nth-child(4n+4) { background: #FFFFFF !important; border-color: #E4E6EA !important; }
+.ai-kpi-card:hover { box-shadow: 0 3px 10px rgba(31, 35, 40, 0.07) !important; transform: translateY(-1px); }
+.ai-kpi-value, div[data-testid="stMetricValue"] { color: #24292F !important; }
+div[data-testid="stVerticalBlockBorderWrapper"], div[data-testid="stExpander"] {
+    border-color: #E4E6EA !important; border-radius: 8px !important;
+}
+div[data-testid="stDataFrame"], div[data-testid="stTable"] { border-radius: 8px !important; border-color: #E4E6EA !important; }
+div[data-testid="stTabs"] button[role="tab"][aria-selected="true"] { color: #B63825 !important; }
+div[data-testid="stTabs"] [data-baseweb="tab-highlight"] { background: #FF3621 !important; }
+.stButton > button[kind="primary"], button[data-testid="stBaseButton-primary"] {
+    border-radius: 7px !important; box-shadow: none !important;
+}
+.stButton > button[kind="secondary"], button[data-testid="stBaseButton-secondary"] {
+    border-radius: 7px !important;
+}
+@media (max-width: 900px) {
+    .main .block-container, div[data-testid="stMainBlockContainer"], .stMainBlockContainer { padding: 1rem 1rem 2rem !important; }
+    div[class*="st-key-databricks_workspace_topbar"] { padding: 0.45rem 0.55rem !important; }
+    .dbx-topbar-app-name { display: none; }
+}
+@media (max-width: 640px) {
+    .dbx-topbar-breadcrumbs { display: none; }
+    .dbx-topbar-divider { display: none; }
+    .ai-page-header { padding: 1rem !important; }
+    .ai-page-title { font-size: 1.32rem !important; }
+}
+
 </style>
         """
     )
@@ -2559,41 +2762,41 @@ def render_top_navigation(
     user_display: Optional[str] = None,
     active_role_label: Optional[str] = None,
 ) -> None:
-    """Render the crisp minimal SaaS top navigation bar with breadcrumbs and utility controls."""
+    """Render the workspace-style top bar with page context and live controls."""
     crumbs = breadcrumbs or ["Residential Property Intelligence", current_page]
-    crumbs_html = " <span style='color:#CBD5E1;margin:0 6px;font-size:0.80rem;'>/</span> ".join(
-        f"<span style='color:#0F172A;font-weight:650;'>{_escape(c)}</span>" if i == len(crumbs) - 1
-        else f"<span style='color:#64748B;font-weight:450;'>{_escape(c)}</span>"
+    crumbs_html = " <span class='dbx-crumb-separator'>›</span> ".join(
+        f"<span class='dbx-crumb-current'>{_escape(c)}</span>" if i == len(crumbs) - 1
+        else f"<span class='dbx-crumb-workspace'>{_escape(c)}</span>"
         for i, c in enumerate(crumbs)
     )
 
-    home_svg = (
-        '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#64748B" '
-        'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" '
-        'style="margin-right:6px;vertical-align:-2px;">'
-        '<path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>'
-        '<polyline points="9 22 9 12 15 12 15 22"></polyline>'
-        '</svg>'
-    )
-
-    with st.container():
-        left_col, right_col = st.columns([2.55, 1.45])
+    with st.container(key="databricks_workspace_topbar"):
+        left_col, right_col = st.columns([2.4, 1.0])
         with left_col:
             _render_html(
-                f'<div style="display:flex;align-items:center;min-height:32px;font-size:0.80rem;">'
-                f'{home_svg} {crumbs_html}'
-                f'</div>'
+                '<div class="dbx-topbar-brand">'
+                '<span class="dbx-brand-mark" aria-hidden="true">'
+                '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">'
+                '<path d="M5 5.5h8.2a6.5 6.5 0 1 1 0 13H5" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>'
+                '<path d="M5 10h7.4" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>'
+                '<path d="M5 14.5h7.4" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>'
+                '</svg>'
+                '</span>'
+                '<span class="dbx-topbar-app-name">Property Intelligence</span>'
+                '<span class="dbx-topbar-divider"></span>'
+                f'<span class="dbx-topbar-breadcrumbs">{crumbs_html}</span>'
+                '</div>'
             )
         with right_col:
-            r1, r2 = st.columns([2.3, 0.7])
-            with r1:
+            status_col, user_col = st.columns([2.8, 0.7])
+            with status_col:
                 safe_key = "".join(ch if ch.isalnum() else "_" for ch in current_page)
-                sync_label = f"● {status_text} 🔄" if status_text else "● Live Sync 🔄"
+                sync_label = f"● {status_text}  ↻" if status_text else "● Live Sync  ↻"
                 if st.button(sync_label, key=f"top_sync_{safe_key}", use_container_width=True):
                     if hasattr(st, "cache_data") and hasattr(st.cache_data, "clear"):
                         st.cache_data.clear()
                     st.rerun()
-            with r2:
+            with user_col:
                 tooltip_parts = [p for p in (user_display, active_role_label) if p]
                 tooltip_attr = (
                     f' title="{_escape(" · ".join(tooltip_parts))}"'
@@ -2601,13 +2804,10 @@ def render_top_navigation(
                     else ""
                 )
                 _render_html(
-                    f'<div style="display:flex;align-items:center;justify-content:flex-end;height:32px;">'
-                    f'<div class="top-nav-avatar"{tooltip_attr}>{_escape(user_initials)} <span class="top-nav-avatar-chevron">▼</span></div>'
-                    f'</div>'
+                    f'<div class="dbx-topbar-user"><div class="top-nav-avatar"{tooltip_attr}>'
+                    f'{_escape(user_initials)}<span class="top-nav-avatar-chevron">⌄</span>'
+                    '</div></div>'
                 )
-
-    _render_html('<div style="height:4px;"></div>')
-
 
 def render_alert_panel(
     alerts: List[Mapping[str, Any]],
