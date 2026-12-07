@@ -2641,6 +2641,25 @@ hr { border-color: #E2E5E9 !important; }
     *, *::before, *::after { scroll-behavior: auto !important; transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
 }
 
+
+div[class*="st-key-executive_persona_hero"] {
+    background: linear-gradient(118deg, #FFFFFF 0%, #FFFFFF 62%, #FFF6F3 100%) !important;
+    border: 1px solid #E2E5E9 !important;
+    border-top: 3px solid #FF3621 !important;
+    border-radius: 8px !important;
+    padding: 1.35rem 1.45rem !important;
+    margin: 0.25rem 0 1.1rem !important;
+    box-shadow: 0 2px 8px rgba(20, 24, 28, 0.045) !important;
+}
+.dbx-overview-eyebrow { color: #BC432F; font-size: 0.66rem; font-weight: 700; letter-spacing: 0.1em; margin: 0 0 0.55rem; }
+.dbx-overview-title { color: #202124 !important; font-size: clamp(1.7rem, 2.5vw, 2.3rem) !important; line-height: 1.13 !important; font-weight: 650 !important; letter-spacing: -0.045em !important; margin: 0 !important; }
+.dbx-overview-description { color: #707780; font-size: 0.88rem; line-height: 1.5; margin: 0.55rem 0 0.5rem; }
+.dbx-overview-identity { color: #7A8087; font-size: 0.72rem; margin-top: 0.55rem; }
+.dbx-overview-identity strong { color: #444A50; font-weight: 600; }
+.dbx-persona-chip { display: inline-flex; align-items: center; gap: 0.5rem; margin-top: 0.25rem; padding: 0.55rem 0.75rem; border-radius: 6px; background: #FFF0EC; border: 1px solid #FFC9BC; color: #A33D2B; font-size: 0.78rem; }
+.dbx-persona-title { font-weight: 650; }
+.dbx-persona-group { color: #76635F; font-size: 0.7rem; }
+
 </style>
         """
     )
