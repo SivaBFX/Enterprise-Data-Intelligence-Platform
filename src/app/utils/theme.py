@@ -1381,6 +1381,25 @@ section[data-testid="stSidebar"] .saas-sidebar-footer { display: none !important
     section[data-testid="stSidebar"] div[data-testid="stPageLink"] a p,
     section[data-testid="stSidebar"] div[data-testid="stPageLink"] a span { font-size: .67rem !important; }
 }
+
+/* Anchor navigation to the viewport, not the short content wrapper. */
+section[data-testid="stSidebar"] div[class*="st-key-workspace_sidebar_groups"] {
+    position: fixed !important;
+    top: 3.25rem !important;
+    bottom: 0.45rem !important;
+    left: 0.75rem !important;
+    right: auto !important;
+    width: 232px !important;
+    height: auto !important;
+    max-height: none !important;
+    min-height: 0 !important;
+    background: #1B1B1B !important;
+}
+section[data-testid="stSidebar"] div[class*="st-key-workspace_sidebar_groups"] > div[data-testid="stVerticalBlock"] {
+    height: 100% !important;
+    max-height: 100% !important;
+    justify-content: space-between !important;
+}
 '''
 
 def get_theme_css() -> str:
