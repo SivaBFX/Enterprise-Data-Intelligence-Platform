@@ -8,6 +8,7 @@ from typing import Any, Collection, Dict, List, Optional, Tuple
 import pandas as pd
 import streamlit as st
 
+from utils import approval_store
 from utils.authorization import AuthorizationContext, PERSONA_BY_KEY, PersonaSpec
 from utils.database import (
     coerce_numeric,
@@ -29,6 +30,7 @@ from utils.ui import (
     render_section_header,
     status_badge_html,
 )
+from utils.theme import CHART_COLORS
 
 LOW_OCCUPANCY_THRESHOLD_PCT = 85.0
 PORTFOLIO_NOI_MARGIN_THRESHOLD_PCT = 70.0
@@ -1997,31 +1999,24 @@ def build_maint_capex_decisions(
 # ---------------------------------------------------------------------------
 
 def _render_metrics_strip(persona: PersonaSpec, period_label: str) -> None:
-    """Render the consistent YOUR METRICS strip above persona KPI cards."""
-    m_left, m_right = st.columns([1.2, 2.0])
-    with m_left:
-        st.markdown(
-            '<div style="display:flex;align-items:center;gap:6px;font-size:0.82rem;font-weight:750;'
-            'color:#172B4D;letter-spacing:0.06em;text-transform:uppercase;margin:0.55rem 0 0.45rem 0;">'
-            '<span>📊</span> <span>YOUR METRICS</span></div>',
-            unsafe_allow_html=True,
-        )
-    with m_right:
-        st.markdown(
-            f'<div style="text-align:right;font-size:0.78rem;color:#64748B;margin:0.55rem 0 0.45rem 0;">'
-            f'Mapped to {html.escape(persona.display_name)} from authorized Gold views · {html.escape(period_label)}</div>',
-            unsafe_allow_html=True,
-        )
+    """Render the consistent Your Metrics strip above persona KPI cards."""
+    render_section_header(
+        title="Your Metrics",
+        subtitle=(
+            f"Mapped to {persona.display_name} from authorized Gold views · {period_label}"
+        ),
+        compact=True,
+    )
 
 
 def _render_three_col_decision_brief(brief_cards: List[Dict[str, str]]) -> None:
     """Render the 3-column Decision Brief using existing AI Studio decision card styles."""
-    st.markdown(
-        '<div style="display:flex;align-items:center;gap:8px;margin:1.1rem 0 0.65rem 0;">'
-        '<span style="font-size:1.1rem;">💡</span>'
-        '<span style="font-size:1.0rem;font-weight:700;color:#172B4D;">Decision Brief</span>'
-        '</div>',
-        unsafe_allow_html=True,
+    n_focus = len(brief_cards[:3])
+    render_section_header(
+        title="Decision Brief",
+        subtitle="Auto-ranked priorities from your authorized Gold tables",
+        badge=f"{n_focus} focus area{'s' if n_focus != 1 else ''}",
+        badge_tone="info" if n_focus else "neutral",
     )
     cols = st.columns(3)
     for col, card in zip(cols, brief_cards[:3]):
@@ -2097,10 +2092,8 @@ def render_decision_inspection_drawer(
                         f"{status_badge_html(str(item.get('badge_2', '')), tone=str(item.get('tone', 'info')))}"
                     )
                     st.markdown(
-                        f'<div style="font-size:0.86rem;font-weight:700;color:#172B4D;'
-                        f'line-height:1.3;margin-bottom:3px;">{html.escape(str(item.get("title", "")))}</div>'
-                        f'<div style="font-size:0.76rem;color:#64748B;margin-bottom:6px;">'
-                        f'{html.escape(str(item.get("short_sub", "")))}</div>'
+                        f'<div class="ai-queue-title">{html.escape(str(item.get("title", "")))}</div>'
+                        f'<div class="ai-queue-sub">{html.escape(str(item.get("short_sub", "")))}</div>'
                         f'<div style="margin-bottom:6px;">{badges_html}</div>',
                         unsafe_allow_html=True,
                     )
@@ -2108,7 +2101,7 @@ def render_decision_inspection_drawer(
                         "Inspecting" if is_active else "Select Queue",
                         key=f"decision_select_{persona.key}_{idx}",
                         type="primary" if is_active else "secondary",
-                        use_container_width=True,
+                        width="stretch",
                     ):
                         st.session_state[state_key] = idx
                         st.rerun()
@@ -2120,7 +2113,7 @@ def render_decision_inspection_drawer(
                     f"Computed from Unity Catalog Gold · Owner: {active_item.get('owner', persona.full_title)}"
                 )
                 st.markdown(
-                    f'<h4 style="margin:2px 0 6px 0;font-size:1.15rem;color:#172B4D;font-weight:700;">'
+                    f'<h4 class="ai-detail-title">'
                     f'{html.escape(str(active_item.get("title", "")))}</h4>',
                     unsafe_allow_html=True,
                 )
@@ -2151,7 +2144,7 @@ def render_decision_inspection_drawer(
                         "Ask Genie for Brief",
                         key=f"decision_ask_genie_{persona.key}",
                         type="primary",
-                        use_container_width=True,
+                        width="stretch",
                     ):
                         if genie_prompt:
                             st.session_state["genie_home_pending"] = genie_prompt
@@ -2166,11 +2159,267 @@ def render_decision_inspection_drawer(
                 if isinstance(supporting_df, pd.DataFrame) and not supporting_df.empty:
                     st.dataframe(
                         supporting_df,
-                        use_container_width=True,
+                        width="stretch",
                         hide_index=True,
                     )
                 else:
                     st.caption("No supporting Gold records flagged for this decision queue.")
+
+
+# ---------------------------------------------------------------------------
+# Actionable Decision Queue — inline sign-off on rule-based proposals
+# ---------------------------------------------------------------------------
+
+# Reviewer roles offered on each decision card, keyed by persona.
+_DECISION_REVIEW_ROLES: Dict[str, List[str]] = {
+    "portfolio_exec": ["Portfolio Executive", "Sales head", "Finance Partner"],
+    "market_operations": ["Market Ops Lead", "Sales head", "Regional Head"],
+    "asset_manager": ["Asset Manager", "Sales head", "Leasing Director"],
+    "maintenance_capex": ["Maintenance & CapEx Lead", "Operations Head", "Portfolio Executive"],
+}
+
+_DECISION_TO_STATUS = {
+    "approve": "approved",
+    "reject": "rejected",
+    "defer": "deferred",
+}
+
+
+def _resolved_decision_slot(persona_key: str) -> str:
+    """Session-state key holding the persona's decision ids resolved this session."""
+    return f"resolved_decision_ids_{persona_key}"
+
+
+def resolved_decision_ids(persona_key: str) -> set:
+    """Return (and lazily create) the session set of resolved decision ids."""
+    return st.session_state.setdefault(_resolved_decision_slot(persona_key), set())
+
+
+def filter_resolved_decisions(
+    persona_key: str,
+    decision_items: Optional[List[Dict[str, Any]]],
+) -> List[Dict[str, Any]]:
+    """Drop decision items already approved/rejected/deferred in this session."""
+    resolved = resolved_decision_ids(persona_key)
+    if not resolved:
+        return list(decision_items or [])
+    return [
+        item
+        for item in list(decision_items or [])
+        if str(item.get("id")) not in resolved
+    ]
+
+
+def _log_decision_action(
+    auth_ctx: AuthorizationContext,
+    persona: PersonaSpec,
+    item: Dict[str, Any],
+    action: str,
+    role: str,
+    review_date: Any,
+    comment: str,
+) -> bool:
+    """Append one decision-queue sign-off to the shared approval audit log.
+
+    Uses domain ``decision_queue`` in ``utils.approval_store`` — an audit trail
+    only. This never creates or mutates the multi-stage approval workflow
+    requests governed by ``utils.approvals`` (strict placement contract).
+    Returns True when the event was persisted.
+    """
+    item_id = str(item.get("id") or "decision")
+    date_txt = (
+        review_date.strftime("%d-%m-%Y")
+        if hasattr(review_date, "strftime")
+        else str(review_date or "n/a")
+    )
+    try:
+        approval_store.append_event(
+            {
+                "request_id": f"decision_queue::{item_id}",
+                "domain": "decision_queue",
+                "action": action,
+                "actor_id": str(auth_ctx.identity.cache_key or "anonymous"),
+                "actor_persona": persona.key,
+                "actor_name": str(role or persona.display_name),
+                "from_status": "proposed",
+                "to_status": _DECISION_TO_STATUS.get(action, action),
+                "stage_key": "decision_queue",
+                "comment": f"review_by={date_txt}; {comment}".strip("; ")[:500],
+            }
+        )
+    except Exception as exc:
+        record_event(
+            category="decision_queue",
+            target=item_id,
+            status="error",
+            duration_ms=0.0,
+            detail=f"action={action} error={type(exc).__name__}",
+        )
+        st.warning("Decision could not be persisted to the audit store — it stays open.")
+        return False
+    record_event(
+        category="decision_queue",
+        target=item_id,
+        status="ok",
+        duration_ms=0.0,
+        detail=f"action={action} role={role}",
+    )
+    return True
+
+
+def render_decision_queue(
+    auth_ctx: AuthorizationContext,
+    decision_items: Optional[List[Dict[str, Any]]],
+) -> None:
+    """Render the actionable Decision Queue for the active persona.
+
+    Each card carries an ``Action needed`` badge and proposal source, the
+    decision title and explanation, the proposed action and its impact, then a
+    sign-off footer (reviewing role, review-by date, comment) with Approve /
+    Reject / Defer and an ``Ask Genie why`` handoff. Approving, rejecting, or
+    deferring logs the decision to the shared approval audit store and removes
+    the card for the rest of the session.
+    """
+    if (
+        not auth_ctx.is_authorized
+        or auth_ctx.active_persona is None
+        or auth_ctx.active_persona not in auth_ctx.authorized_personas
+    ):
+        return
+
+    persona = auth_ctx.active_persona
+    items = [
+        item
+        for item in filter_resolved_decisions(persona.key, decision_items)
+        if bool(item.get("is_actionable", False))
+    ]
+
+    render_section_header(
+        title="Decision Queue",
+        subtitle=(
+            "Rule-based proposals from your authorized Gold tables — "
+            "sign off, defer with a review date, or ask Genie why."
+        ),
+        badge=f"{len(items)} action needed" if items else "All clear",
+        badge_tone="danger" if items else "success",
+    )
+    if not items:
+        return
+
+    resolved = resolved_decision_ids(persona.key)
+    roles = _DECISION_REVIEW_ROLES.get(persona.key, [persona.display_name, "Sales head"])
+
+    for idx, item in enumerate(items):
+        item_id = str(item.get("id") or f"decision_{idx}")
+        tone = str(item.get("tone") or "warning")
+        with st.container(border=True):
+            badges_html = (
+                f'{status_badge_html("Action needed", tone="danger")} '
+                f'{status_badge_html(str(item.get("badge_1", "Rule-based")), tone="neutral")}'
+            )
+            extra_badge = str(item.get("badge_2") or "").strip()
+            if extra_badge:
+                badges_html += f' {status_badge_html(extra_badge, tone=tone)}'
+            st.markdown(
+                f'<div style="display:flex;align-items:center;gap:6px;margin-bottom:2px;">{badges_html}</div>'
+                f'<div class="ai-micro-label">Proposed by {html.escape(str(item.get("owner") or persona.full_title))} · rule-based</div>',
+                unsafe_allow_html=True,
+            )
+            st.markdown(
+                f'<div class="ai-queue-title">{html.escape(str(item.get("title", "")))}</div>'
+                f'<div class="ai-queue-sub">{html.escape(str(item.get("summary", "")))}</div>',
+                unsafe_allow_html=True,
+            )
+
+            action_col, impact_col = st.columns([1.6, 1])
+            with action_col:
+                st.markdown(
+                    '<div class="ai-stat-tile">'
+                    '<div class="ai-stat-tile-label">Proposed Action</div>'
+                    f'<div class="ai-stat-tile-value" style="font-size:0.92rem;font-weight:600;">{html.escape(str(item.get("guardrail") or "—"))}</div>'
+                    "</div>",
+                    unsafe_allow_html=True,
+                )
+            with impact_col:
+                st.markdown(
+                    '<div class="ai-stat-tile">'
+                    '<div class="ai-stat-tile-label">Impact</div>'
+                    f'<div class="ai-stat-tile-value">{html.escape(str(item.get("impact") or "—"))}</div>'
+                    "</div>",
+                    unsafe_allow_html=True,
+                )
+
+            role_col, date_col, comment_col = st.columns([1.1, 0.9, 1.6])
+            with role_col:
+                role = st.selectbox(
+                    "Decision owner",
+                    roles,
+                    key=f"dq_role_{persona.key}_{item_id}",
+                )
+            with date_col:
+                review_date = st.date_input(
+                    "Review by",
+                    value="today",
+                    format="DD/MM/YYYY",
+                    key=f"dq_date_{persona.key}_{item_id}",
+                )
+            with comment_col:
+                comment = st.text_input(
+                    "Approver comment",
+                    placeholder="Optional context for the audit trail",
+                    key=f"dq_comment_{persona.key}_{item_id}",
+                )
+
+            approve_col, reject_col, defer_col, genie_col = st.columns([1, 1, 1, 1.5])
+            with approve_col:
+                approve_clicked = st.button(
+                    "Approve",
+                    key=f"dq_approve_{persona.key}_{item_id}",
+                    type="primary",
+                    width="stretch",
+                )
+            with reject_col:
+                reject_clicked = st.button(
+                    "Reject",
+                    key=f"dq_reject_{persona.key}_{item_id}",
+                    width="stretch",
+                )
+            with defer_col:
+                defer_clicked = st.button(
+                    "Defer",
+                    key=f"dq_defer_{persona.key}_{item_id}",
+                    width="stretch",
+                )
+            with genie_col:
+                genie_clicked = st.button(
+                    "Ask Genie why",
+                    key=f"dq_genie_{persona.key}_{item_id}",
+                    width="stretch",
+                )
+
+            action = None
+            if approve_clicked:
+                action = "approve"
+            elif reject_clicked:
+                if not str(comment or "").strip():
+                    st.warning("Add an approver comment when rejecting a proposal.")
+                else:
+                    action = "reject"
+            elif defer_clicked:
+                action = "defer"
+
+            if action is not None:
+                if _log_decision_action(auth_ctx, persona, item, action, role, review_date, comment):
+                    resolved.add(item_id)
+                    verb = _DECISION_TO_STATUS.get(action, action)
+                    st.toast(f"Decision {verb} — logged to the approval audit trail.")
+                    st.rerun()
+
+            if genie_clicked:
+                genie_prompt = str(item.get("genie_prompt") or "").strip()
+                if genie_prompt:
+                    st.session_state["genie_home_pending"] = genie_prompt
+                    st.rerun()
 
 
 def render_persona_platform_tiles(
@@ -2223,13 +2472,13 @@ def render_persona_platform_tiles(
             period_txt = html.escape(period_label or "Authorized Views")
             tbl_noun = "table" if persona_table_count == 1 else "tables"
             st.markdown(
-                f'<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">'
-                f'<strong style="font-size:0.86rem;color:#172B4D;">Gold Layer Sync</strong>'
+                f'<div class="ai-tile-head">'
+                f'<span class="ai-tile-title">Gold Layer Sync</span>'
                 f'{status_badge_html(sync_label, tone=sync_tone)}'
                 f"</div>"
-                f'<div style="font-size:0.75rem;color:#64748B;line-height:1.35;min-height:34px;margin-top:4px;">'
+                f'<div class="ai-tile-sub">'
                 f'{period_txt} across {persona_table_count} authorized Gold {tbl_noun}</div>'
-                f'<div style="font-size:0.70rem;color:#059669;font-weight:600;margin:6px 0 8px 0;">● SQL Warehouse · OBO Auth</div>',
+                f'<div class="ai-tile-meta tone-success">● SQL Warehouse · OBO Auth</div>',
                 unsafe_allow_html=True,
             )
             if "pages/08_Data_Platform_Health.py" in auth_ctx.allowed_pages:
@@ -2241,13 +2490,13 @@ def render_persona_platform_tiles(
             genie_tone = "info" if is_genie_configured() else "warning"
             agent_noun = "analyst" if allowed_agent_count == 1 else "analysts"
             st.markdown(
-                f'<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">'
-                f'<strong style="font-size:0.86rem;color:#172B4D;">Genie & Specialist Agents</strong>'
+                f'<div class="ai-tile-head">'
+                f'<span class="ai-tile-title">Genie & Specialist Agents</span>'
                 f'{status_badge_html(genie_badge, tone=genie_tone)}'
                 f"</div>"
-                f'<div style="font-size:0.75rem;color:#64748B;line-height:1.35;min-height:34px;margin-top:4px;">'
+                f'<div class="ai-tile-sub">'
                 f'Natural-language Q&A + {allowed_agent_count} authorized Gold {agent_noun}</div>'
-                f'<div style="font-size:0.70rem;color:#2563EB;font-weight:600;margin:6px 0 8px 0;">● Databricks Genie · Active</div>',
+                f'<div class="ai-tile-meta tone-info">● Databricks Genie · Active</div>',
                 unsafe_allow_html=True,
             )
             if "pages/07_AI_Business_Assistant.py" in auth_ctx.allowed_pages:
@@ -2263,13 +2512,13 @@ def render_persona_platform_tiles(
             health_tone = "warning" if any_denied else "neutral"
             all_tbl_noun = "table" if allowed_table_count == 1 else "tables"
             st.markdown(
-                f'<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">'
-                f'<strong style="font-size:0.86rem;color:#172B4D;">Data & Platform Health</strong>'
+                f'<div class="ai-tile-head">'
+                f'<span class="ai-tile-title">Data & Platform Health</span>'
                 f'{status_badge_html(health_badge, tone=health_tone)}'
                 f"</div>"
-                f'<div style="font-size:0.75rem;color:#64748B;line-height:1.35;min-height:34px;margin-top:4px;">'
+                f'<div class="ai-tile-sub">'
                 f'Schemas, row counts & freshness for {allowed_table_count} authorized {all_tbl_noun}</div>'
-                f'<div style="font-size:0.70rem;color:#64748B;font-weight:600;margin:6px 0 8px 0;">● Unity Catalog · OBO Scoped</div>',
+                f'<div class="ai-tile-meta">● Unity Catalog · OBO Scoped</div>',
                 unsafe_allow_html=True,
             )
             if "pages/08_Data_Platform_Health.py" in auth_ctx.allowed_pages:
@@ -2339,8 +2588,8 @@ def _render_dataset_registry_card(
                     "Freshness": freshness_str,
                 }
             )
-        st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
-        if st.button("Refresh Authorized Data", key=refresh_key, use_container_width=True):
+        st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True)
+        if st.button("Refresh Authorized Data", key=refresh_key, width="stretch"):
             for fn in clear_fns:
                 if hasattr(fn, "clear"):
                     fn.clear()
@@ -2363,7 +2612,7 @@ def render_top_and_underperforming_properties(filtered: pd.DataFrame) -> None:
         top10 = filtered.nlargest(10, "total_noi")[
             ["property_id", "market_name", "property_type", "total_noi", "overall_occupancy_pct"]
         ].set_index("property_id")
-        st.bar_chart(top10["total_noi"], color="#0F9D83")
+        st.bar_chart(top10["total_noi"], color=CHART_COLORS["brand"])
 
     watchlist = filtered[
         (filtered["overall_occupancy_pct"] < LOW_OCCUPANCY_THRESHOLD_PCT)
@@ -2427,9 +2676,9 @@ def render_property_drilldown_and_insights(
         p_head_col, p_badge_col = st.columns([3, 1])
         with p_head_col:
             st.markdown(
-                f'<h2 style="font-size:1.35rem;font-weight:700;color:#172B4D;margin:0 0 4px 0;">'
+                f'<h2 class="ai-detail-title">'
                 f'Property {html.escape(str(prop_row["property_id"]))} — {html.escape(str(prop_row["market_name"]))}</h2>'
-                f'<div style="font-size:0.83rem;color:#64748B;">'
+                f'<div class="ai-detail-sub">'
                 f'{html.escape(str(prop_row["property_type"]))} · {int(prop_row["bedrooms"])} Bedrooms · Region {html.escape(str(prop_row.get("region", "N/A")))}</div>',
                 unsafe_allow_html=True,
             )
@@ -2485,7 +2734,7 @@ def render_property_drilldown_and_insights(
                         hist_idx[["occupancy_rate_pct"]].rename(
                             columns={"occupancy_rate_pct": "Occupancy (%)"}
                         ),
-                        color="#0F9D83",
+                        color=CHART_COLORS["brand"],
                     )
 
 
@@ -2824,7 +3073,15 @@ def prepare_persona_decision_state(auth_ctx: AuthorizationContext) -> Dict[str, 
             "actionable_count": None,
             "any_usable": False,
         }
-    return builder(auth_ctx)
+    state = builder(auth_ctx)
+    resolved = resolved_decision_ids(auth_ctx.active_persona.key)
+    if resolved:
+        remaining = filter_resolved_decisions(
+            auth_ctx.active_persona.key, state.get("decision_items")
+        )
+        state["decision_items"] = remaining
+        state["actionable_count"] = count_actionable_decisions(remaining)
+    return state
 
 
 def _stash_persona_handoff(auth_ctx: AuthorizationContext, state: Dict[str, Any]) -> None:
@@ -3004,6 +3261,7 @@ def render_portfolio_executive(auth_ctx: AuthorizationContext) -> None:
             },
         ]
     _render_three_col_decision_brief(brief_cards)
+    render_decision_queue(auth_ctx, decision_items)
     render_decision_inspection_drawer(auth_ctx, decision_items)
 
     if mkt_res.get("error"):
@@ -3044,7 +3302,7 @@ def render_portfolio_executive(auth_ctx: AuthorizationContext) -> None:
                 trend_df[["occupancy_pct"]].rename(
                     columns={"occupancy_pct": "Weighted Occupancy (%)"}
                 ),
-                color="#0F9D83",
+                color=CHART_COLORS["brand"],
             )
 
     if not latest_markets.empty:
@@ -3088,7 +3346,7 @@ def render_portfolio_executive(auth_ctx: AuthorizationContext) -> None:
                     latest_markets.sort_values("total_noi", ascending=False)
                     .set_index("market_name")[["total_noi"]]
                     .rename(columns={"total_noi": "Net Operating Income ($)"}),
-                    color="#0F9D83",
+                    color=CHART_COLORS["brand"],
                 )
 
     i_col, r_col = st.columns([1.15, 0.85])
@@ -3259,6 +3517,7 @@ def render_market_operations(auth_ctx: AuthorizationContext) -> None:
             ]
         )
 
+    render_decision_queue(auth_ctx, decision_items)
     render_decision_inspection_drawer(auth_ctx, decision_items)
 
     render_section_header(
@@ -3278,7 +3537,7 @@ def render_market_operations(auth_ctx: AuthorizationContext) -> None:
         ):
             st.bar_chart(
                 monthly.set_index("market_name")["occupancy_pct"].sort_values(ascending=False),
-                color="#3478C8",
+                color=CHART_COLORS["info"],
             )
     with ch2:
         with chart_card(
@@ -3516,6 +3775,7 @@ def render_asset_manager(auth_ctx: AuthorizationContext) -> None:
             },
         ]
     )
+    render_decision_queue(auth_ctx, decision_items)
     render_decision_inspection_drawer(auth_ctx, decision_items)
 
     render_top_and_underperforming_properties(filtered)
@@ -3571,7 +3831,7 @@ def render_asset_manager(auth_ctx: AuthorizationContext) -> None:
                         idx_m[["avg_monthly_rent"]].rename(
                             columns={"avg_monthly_rent": "Avg Monthly Rent ($)"}
                         ),
-                        color="#3478C8",
+                        color=CHART_COLORS["info"],
                     )
 
     render_property_drilldown_and_insights(
@@ -3756,6 +4016,7 @@ def render_maintenance_capex(auth_ctx: AuthorizationContext) -> None:
             },
         ]
     )
+    render_decision_queue(auth_ctx, decision_items)
     render_decision_inspection_drawer(auth_ctx, decision_items)
 
     if not filtered_maint.empty:
@@ -3775,7 +4036,7 @@ def render_maintenance_capex(auth_ctx: AuthorizationContext) -> None:
                     filtered_maint.groupby("market_name")["total_maintenance_cost"]
                     .sum()
                     .sort_values(ascending=False),
-                    color="#0F9D83",
+                    color=CHART_COLORS["brand"],
                 )
         with m_c2:
             with chart_card(
@@ -3786,7 +4047,7 @@ def render_maintenance_capex(auth_ctx: AuthorizationContext) -> None:
                     filtered_maint.groupby("market_name")["active_backlog"]
                     .sum()
                     .sort_values(ascending=False),
-                    color="#3478C8",
+                    color=CHART_COLORS["info"],
                 )
 
         attention_props = filtered_maint.sort_values(
@@ -3833,7 +4094,7 @@ def render_maintenance_capex(auth_ctx: AuthorizationContext) -> None:
                     .sort_values("capex_month")
                     .set_index("capex_month")
                 )
-                st.line_chart(trend_c["total_capex_amount"], color="#0F9D83")
+                st.line_chart(trend_c["total_capex_amount"], color=CHART_COLORS["brand"])
         with cx2:
             with chart_card(
                 title="CapEx by Improvement Category ($)",
@@ -3843,7 +4104,7 @@ def render_maintenance_capex(auth_ctx: AuthorizationContext) -> None:
                     filtered_capex.groupby("category")["total_capex_amount"]
                     .sum()
                     .sort_values(ascending=False),
-                    color="#3478C8",
+                    color=CHART_COLORS["info"],
                 )
 
     _render_dataset_registry_card(

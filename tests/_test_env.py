@@ -1,5 +1,6 @@
 """Shared lightweight stubs for offline unit testing of Streamlit/Databricks modules."""
 
+import datetime
 import importlib.util
 from pathlib import Path
 import sys
@@ -44,6 +45,10 @@ def install_test_stubs() -> types.ModuleType:
     st_stub.text_area = lambda *a, **kw: ""
     st_stub.number_input = lambda label, *a, value=0.0, **kw: value
     st_stub.selectbox = lambda label, options, **kw: options[0]
+    st_stub.date_input = lambda *a, value="today", **kw: (
+        datetime.date.today() if value == "today" else value
+    )
+    st_stub.toast = lambda *a, **kw: None
     st_stub.checkbox = lambda *a, **kw: False
     st_stub.button = lambda *a, **kw: False
     st_stub.download_button = lambda *a, **kw: None

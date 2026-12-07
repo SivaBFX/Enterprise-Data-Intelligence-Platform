@@ -24,10 +24,6 @@ from typing import Any, Dict, Iterable, List, Optional
 from utils.database import resolve_table_name, run_mutation, run_query
 from utils.monitoring import record_event
 
-
-class StaleStateError(ValueError):
-    """Another writer changed a request before this decision could be saved."""
-
 REQUESTS_TABLE = resolve_table_name(
     "APPROVAL_REQUESTS_TABLE", "workspace.approvals.approval_requests"
 )
@@ -160,55 +156,14 @@ VALUES
   (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 """.strip()
 
-# Optimistic-concurrency variant: an existing row is only updated when its
-# current updated_at matches the version the caller acted on, so a stale or
-# conflicting decision cannot overwrite a newer one (it silently no-ops and
-# the caller detects the miss by re-reading the row).
-_MERGE_REQUEST_CAS_SQL = f"""
-MERGE INTO {REQUESTS_TABLE} AS t
-USING (SELECT ? AS rid) AS s
-ON t.request_id = s.rid
-WHEN MATCHED AND t.updated_at = ? THEN UPDATE SET
-  status = ?,
-  current_stage = ?,
-  stage_approvals = ?,
-  stage_delegates = ?,
-  routing = ?,
-  payload = ?,
-  updated_at = ?
-WHEN NOT MATCHED THEN INSERT
-  (request_id, domain, status, current_stage, stage_approvals, stage_delegates,
-   routing, payload, submitted_by, amount, created_at, updated_at)
-VALUES
-  (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-""".strip()
 
-
-def save_request(
-    record: Dict[str, Any],
-    expected_updated_at: Optional[str] = None,
-) -> None:
-    """Upsert one approval request row (Databricks) or dict entry (memory).
-
-    When ``expected_updated_at`` is provided (compare-and-swap), an existing
-    row is only updated when its stored ``updated_at`` still matches that
-    version; otherwise ``StaleStateError`` is raised so a stale decision can
-    never overwrite one another reviewer already made. New inserts are not
-    version-checked. Timestamps carry second granularity, so the guard closes
-    the race for any two decisions more than one second apart.
-    """
+def save_request(record: Dict[str, Any]) -> None:
+    """Upsert one approval request row (Databricks) or dict entry (memory)."""
     request_id = str(record.get("request_id") or "").strip()
     if not request_id:
         raise ValueError("Approval record must carry a non-empty 'request_id'.")
 
     if get_backend() == "memory":
-        if expected_updated_at is not None:
-            stored = _MEM_REQUESTS.get(request_id)
-            if stored is None or str(stored.get("updated_at")) != str(expected_updated_at):
-                raise StaleStateError(
-                    f"Approval request '{request_id}' was changed by another reviewer "
-                    "before this decision could be saved."
-                )
         snapshot = _encode_record(dict(record))
         snapshot["updated_at"] = record.get("updated_at") or _now_iso()
         _MEM_REQUESTS[request_id] = snapshot
@@ -216,12 +171,8 @@ def save_request(
 
     encoded = _encode_record(record)
     now = _now_iso()
-    params: List[Any] = [request_id]
-    merge_sql = _MERGE_REQUEST_SQL
-    if expected_updated_at is not None:
-        merge_sql = _MERGE_REQUEST_CAS_SQL
-        params.append(str(expected_updated_at))
-    params += [
+    params = [
+        request_id,
         str(encoded.get("status") or "pending"),
         int(encoded.get("current_stage") or 0),
         str(encoded.get("stage_approvals") or "{}"),
@@ -243,7 +194,7 @@ def save_request(
         now,
     ]
     run_mutation(
-        merge_sql,
+        _MERGE_REQUEST_SQL,
         params,
         allowed_tables=(REQUESTS_TABLE,),
     )

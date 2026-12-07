@@ -592,7 +592,7 @@ class TestStage2PersonaViewsAndEnforcement(unittest.TestCase):
             self.assertEqual(queried_tables, expected_home_tables)
             self.assertTrue(queried_tables.issubset(set(ctx.allowed_tables)))
             joined_html = "\n".join(st_stub.captured_markdown)
-            self.assertIn("YOUR METRICS", joined_html)
+            self.assertIn("Your Metrics", joined_html)
 
     def test_persona_views_handle_empty_datasets_and_pending_uc_permissions(self) -> None:
         for persona_key in ("portfolio_exec", "market_ops", "asset_manager", "maintenance_capex"):
@@ -958,7 +958,7 @@ class TestStep1OBOAndDecisionDataSafeguards(unittest.TestCase):
                     pv.render_persona_dashboard(ctx)
 
             joined = "\n".join(st_stub.captured_markdown)
-            self.assertIn("YOUR METRICS", joined)
+            self.assertIn("Your Metrics", joined)
             self.assertIn("Unity Catalog Permission Pending", joined)
             self.assertIn(html.escape(persona.display_name), joined)
 
