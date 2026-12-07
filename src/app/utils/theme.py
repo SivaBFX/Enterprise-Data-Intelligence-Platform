@@ -1400,6 +1400,45 @@ section[data-testid="stSidebar"] div[class*="st-key-workspace_sidebar_groups"] >
     max-height: 100% !important;
     justify-content: space-between !important;
 }
+
+/* Let explicit sidebar spacers control layout; keep all links in normal flow. */
+section[data-testid="stSidebar"] div[class*="st-key-workspace_sidebar_groups"] {
+    position: fixed !important;
+    top: 3.25rem !important;
+    bottom: 0.45rem !important;
+    left: 0.75rem !important;
+    right: auto !important;
+    width: 232px !important;
+    height: auto !important;
+    display: block !important;
+    overflow: hidden !important;
+    background: #1B1B1B !important;
+}
+section[data-testid="stSidebar"] div[class*="st-key-workspace_sidebar_groups"] > div[data-testid="stVerticalBlock"] {
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: flex-start !important;
+    align-items: stretch !important;
+    height: auto !important;
+    min-height: 0 !important;
+    gap: 0 !important;
+    overflow: hidden !important;
+}
+section[data-testid="stSidebar"] div[class*="st-key-workspace_sidebar_group_"] {
+    flex: 0 0 auto !important;
+    height: auto !important;
+    min-height: 0 !important;
+}
+section[data-testid="stSidebar"] div[class*="st-key-workspace_sidebar_group_"] > div[data-testid="stVerticalBlock"] {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 0 !important;
+}
+section[data-testid="stSidebar"] .dbx-sidebar-fill {
+    display: block !important;
+    width: 100% !important;
+    pointer-events: none !important;
+}
 '''
 
 def get_theme_css() -> str:
