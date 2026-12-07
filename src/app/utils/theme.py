@@ -1382,7 +1382,7 @@ section[data-testid="stSidebar"] .saas-sidebar-footer { display: none !important
     section[data-testid="stSidebar"] div[data-testid="stPageLink"] a span { font-size: .67rem !important; }
 }
 
-/* Anchor navigation to the viewport, not the short content wrapper. */
+/* Sidebar navigation uses the full available height and distributes its groups evenly. */
 section[data-testid="stSidebar"] div[class*="st-key-workspace_sidebar_groups"] {
     position: fixed !important;
     top: 3.25rem !important;
@@ -1391,36 +1391,20 @@ section[data-testid="stSidebar"] div[class*="st-key-workspace_sidebar_groups"] {
     right: auto !important;
     width: 232px !important;
     height: auto !important;
-    max-height: none !important;
-    min-height: 0 !important;
-    background: #1B1B1B !important;
-}
-section[data-testid="stSidebar"] div[class*="st-key-workspace_sidebar_groups"] > div[data-testid="stVerticalBlock"] {
-    height: 100% !important;
-    max-height: 100% !important;
-    justify-content: space-between !important;
-}
-
-/* Let explicit sidebar spacers control layout; keep all links in normal flow. */
-section[data-testid="stSidebar"] div[class*="st-key-workspace_sidebar_groups"] {
-    position: fixed !important;
-    top: 3.25rem !important;
-    bottom: 0.45rem !important;
-    left: 0.75rem !important;
-    right: auto !important;
-    width: 232px !important;
-    height: auto !important;
-    display: block !important;
+    display: flex !important;
+    flex-direction: column !important;
     overflow: hidden !important;
     background: #1B1B1B !important;
 }
 section[data-testid="stSidebar"] div[class*="st-key-workspace_sidebar_groups"] > div[data-testid="stVerticalBlock"] {
     display: flex !important;
+    flex: 1 1 auto !important;
     flex-direction: column !important;
-    justify-content: flex-start !important;
+    justify-content: space-between !important;
     align-items: stretch !important;
-    height: auto !important;
-    min-height: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    min-height: 100% !important;
     gap: 0 !important;
     overflow: hidden !important;
 }
@@ -1428,17 +1412,14 @@ section[data-testid="stSidebar"] div[class*="st-key-workspace_sidebar_group_"] {
     flex: 0 0 auto !important;
     height: auto !important;
     min-height: 0 !important;
+    margin: 0 !important;
 }
 section[data-testid="stSidebar"] div[class*="st-key-workspace_sidebar_group_"] > div[data-testid="stVerticalBlock"] {
     display: flex !important;
     flex-direction: column !important;
     gap: 0 !important;
 }
-section[data-testid="stSidebar"] .dbx-sidebar-fill {
-    display: block !important;
-    width: 100% !important;
-    pointer-events: none !important;
-}
+section[data-testid="stSidebar"] .dbx-sidebar-fill { display: none !important; }
 '''
 
 def get_theme_css() -> str:
