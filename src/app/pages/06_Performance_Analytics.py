@@ -4,7 +4,6 @@ Provides longitudinal performance trends, cross-metric comparisons (Revenue vs. 
 weighted occupancy trajectories, and regional market performance dispersion.
 """
 
-import html
 from typing import Any, Dict, List, Optional
 
 import pandas as pd
@@ -16,7 +15,6 @@ from utils.persona_views import (
     load_market_monthly_dataset,
     load_portfolio_kpis_dataset,
 )
-from utils.theme import CHART_COLORS
 from utils.ui import (
     apply_theme,
     chart_card,
@@ -137,13 +135,13 @@ def main() -> None:
             )
             with st.container(border=True):
                 st.markdown(
-                    f'<div class="ai-empty-state">'
-                    f'<div class="ai-empty-title">Gold Performance Data Pipeline Awaiting Execution</div>'
-                    f'<div class="ai-empty-msg">'
-                    f'The target table <code>{html.escape(table_name)}</code> does not currently contain completed monthly rollups. '
+                    f'<div style="padding:1rem 0.5rem;">'
+                    f'<strong style="font-size:1.05rem;color:#202B38;">Gold Performance Data Pipeline Awaiting Execution</strong>'
+                    f'<p style="color:#758294;margin:6px 0 14px 0;font-size:0.88rem;">'
+                    f'The target table <code>{table_name}</code> does not currently contain completed monthly rollups. '
                     f'Once the Lakeflow / Delta pipeline completes its monthly aggregation run, multi-year performance trends, '
                     f'revenue vs. OpEx comparisons, and regional variance trajectories will populate automatically here.'
-                    f'</div>'
+                    f'</p>'
                     f'</div>',
                     unsafe_allow_html=True,
                 )
@@ -202,7 +200,7 @@ def main() -> None:
                 badge_tone="success" if avg_occ >= 90 else "warning",
             ):
                 occ_chart = sorted_port[["occupancy_pct"]].rename(columns={"occupancy_pct": "Occupancy (%)"})
-                st.line_chart(occ_chart, color=CHART_COLORS["brand"])
+                st.line_chart(occ_chart, color="#0F9D83")
 
         if not mkt_df.empty:
             render_section_header(
@@ -218,7 +216,7 @@ def main() -> None:
                     badge_tone="info",
                 ):
                     mkt_rev = mkt_df.groupby("market_name")["total_rental_revenue"].sum().sort_values(ascending=False)
-                    st.bar_chart(mkt_rev, color=CHART_COLORS["info"])
+                    st.bar_chart(mkt_rev, color="#3478C8")
 
             with col_m2:
                 with chart_card(
@@ -228,7 +226,7 @@ def main() -> None:
                     badge_tone="success",
                 ):
                     mkt_noi = mkt_df.groupby("market_name")["noi_margin_pct"].mean().sort_values(ascending=False)
-                    st.bar_chart(mkt_noi, color=CHART_COLORS["brand"])
+                    st.bar_chart(mkt_noi, color="#0F9D83")
 
         render_section_header(
             title="Portfolio Performance Insights",

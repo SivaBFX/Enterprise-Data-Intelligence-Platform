@@ -58,14 +58,18 @@ def _render_genie_chat_tab(auth_ctx: AuthorizationContext) -> None:
     question_groups = get_question_groups_for_personas(persona_keys)
 
     with st.container(border=True):
-        render_section_header(title="Suggested Role-Tailored Questions", compact=True)
+        st.markdown(
+            '<div style="font-size:0.88rem;color:#202B38;font-weight:650;margin-bottom:6px;">'
+            'Suggested Role-Tailored Questions</div>',
+            unsafe_allow_html=True,
+        )
         tabs = st.tabs(list(question_groups.keys()))
         for tab, (group_name, questions) in zip(tabs, question_groups.items()):
             with tab:
                 cols = st.columns(len(questions))
                 for col, q in zip(cols, questions):
                     with col:
-                        if st.button(q, key=f"genie_btn_{abs(hash(q))}", width="stretch"):
+                        if st.button(q, key=f"genie_btn_{abs(hash(q))}", use_container_width=True):
                             st.session_state["genie_ws_active_q"] = q
 
         active_q = st.session_state.pop("genie_ws_active_q", None)
@@ -79,9 +83,9 @@ def _render_genie_chat_tab(auth_ctx: AuthorizationContext) -> None:
                 label_visibility="collapsed",
             )
         with ask_col:
-            ask_pressed = st.button("Ask Genie", type="primary", width="stretch")
+            ask_pressed = st.button("Ask Genie", type="primary", use_container_width=True)
         with clear_col:
-            if st.button("New Topic", key="assistant_clear_topic_btn", width="stretch"):
+            if st.button("New Topic", key="assistant_clear_topic_btn", use_container_width=True):
                 st.session_state["genie_ws_conversation_id"] = None
                 st.session_state["genie_ws_history"] = []
                 st.session_state["genie_ws_active_q"] = None
@@ -110,9 +114,9 @@ def _render_genie_chat_tab(auth_ctx: AuthorizationContext) -> None:
         for idx, resp in enumerate(reversed(history)):
             with st.container(border=True):
                 st.markdown(
-                    f'<div class="ai-qa-head">'
-                    f'<div class="ai-qa-avatar">Q</div>'
-                    f'<div class="ai-qa-question">{html.escape(resp.question)}</div>'
+                    f'<div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;padding-bottom:10px;border-bottom:1px solid #E2E8F0;">'
+                    f'<div style="width:28px;height:28px;border-radius:999px;background:#172B4D;color:#ffffff;display:flex;align-items:center;justify-content:center;font-size:0.75rem;font-weight:700;flex-shrink:0;">Q</div>'
+                    f'<div style="font-size:0.95rem;font-weight:700;color:#172B4D;line-height:1.35;">{html.escape(resp.question)}</div>'
                     f'</div>',
                     unsafe_allow_html=True,
                 )
@@ -155,16 +159,16 @@ def _render_specialist_agents_tab(auth_ctx: AuthorizationContext) -> None:
         with col:
             with st.container(border=True):
                 st.markdown(
-                    f'<div class="ai-tile-title">{html.escape(spec.name)}</div>'
+                    f'<div style="font-weight:700;font-size:0.92rem;color:#172B4D;margin-bottom:4px;">{html.escape(spec.name)}</div>'
                     f'<div style="margin-bottom:6px;">{status_badge_html("Authorized Specialist", tone="info")}</div>'
-                    f'<div class="ai-tile-sub" style="min-height:48px;">{html.escape(spec.role)}</div>',
+                    f'<div style="font-size:0.77rem;color:#64748B;min-height:48px;line-height:1.35;">{html.escape(spec.role)}</div>',
                     unsafe_allow_html=True,
                 )
                 if st.button(
                     "Selected" if is_active else f"Consult {spec.name.split()[0]}",
                     key=f"agent_sel_{spec.key}",
                     type="primary" if is_active else "secondary",
-                    width="stretch",
+                    use_container_width=True,
                 ):
                     st.session_state["selected_agent_key"] = spec.key
                     st.rerun()
@@ -173,9 +177,9 @@ def _render_specialist_agents_tab(auth_ctx: AuthorizationContext) -> None:
 
     with st.container(border=True):
         st.markdown(
-            f'<div class="ai-detail-title">'
+            f'<div style="font-size:1.1rem;font-weight:700;color:#172B4D;margin-bottom:4px;">'
             f'Diagnostic Workspace: {html.escape(spec.name)}</div>'
-            f'<div class="ai-detail-sub" style="margin-bottom:12px;">{html.escape(spec.role)}</div>',
+            f'<div style="font-size:0.8rem;color:#64748B;margin-bottom:12px;">{html.escape(spec.role)}</div>',
             unsafe_allow_html=True,
         )
         sample_q = st.selectbox("Select Diagnostic Question", spec.sample_questions)
@@ -192,7 +196,7 @@ def _render_specialist_agents_tab(auth_ctx: AuthorizationContext) -> None:
                 for f in res.findings:
                     st.markdown(f"- {f}")
             if res.evidence_df is not None and not res.evidence_df.empty:
-                st.dataframe(res.evidence_df, width="stretch", hide_index=True)
+                st.dataframe(res.evidence_df, use_container_width=True, hide_index=True)
             if res.trace_sql:
                 st.code(res.trace_sql, language="sql")
 

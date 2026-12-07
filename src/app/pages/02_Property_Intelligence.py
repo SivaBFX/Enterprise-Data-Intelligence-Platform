@@ -120,7 +120,7 @@ def main() -> None:
                         )
                     with s_btn_col:
                         search_submitted = st.form_submit_button(
-                            "Search", type="primary", width="stretch"
+                            "Search", type="primary", use_container_width=True
                         )
                     if search_submitted:
                         st.session_state["prop_search_term"] = search_input

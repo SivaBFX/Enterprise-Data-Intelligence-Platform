@@ -17,7 +17,6 @@ from utils.persona_views import (
     build_market_kpi_cards as _build_kpi_cards,
     load_market_monthly_dataset,
 )
-from utils.theme import CHART_COLORS
 from utils.ui import (
     apply_theme,
     chart_card,
@@ -159,7 +158,7 @@ def main() -> None:
                 badge_tone="success",
             ):
                 mkt_noi = monthly.set_index("market_name")["total_noi"].sort_values(ascending=False)
-                st.bar_chart(mkt_noi, color=CHART_COLORS["brand"])
+                st.bar_chart(mkt_noi, color="#0F9D83")
 
         with ch2:
             with chart_card(
@@ -169,7 +168,7 @@ def main() -> None:
                 badge_tone="info",
             ):
                 mkt_occ = monthly.set_index("market_name")["occupancy_pct"].sort_values(ascending=False)
-                st.bar_chart(mkt_occ, color=CHART_COLORS["info"])
+                st.bar_chart(mkt_occ, color="#3478C8")
 
         with chart_card(
             title="Market Comparison & Rankings Table",

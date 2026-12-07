@@ -33,7 +33,7 @@ from utils import approval_store
 from utils.authorization import AuthorizationContext
 from utils.database import coerce_numeric
 from utils.monitoring import record_event
-from utils.ui import render_empty_state, render_section_header, status_badge_html
+from utils.ui import TONE_STYLES, render_empty_state, render_section_header, status_badge_html
 
 DOMAIN_CAPEX = "capex"
 DOMAIN_MAINTENANCE = "maintenance"
@@ -698,6 +698,9 @@ def process_approval_action(
     record = _ensure_record(request_item)
     record = _apply_expiry(record)
     current_status = str(record.get("status") or STATUS_PENDING)
+    # Optimistic-concurrency version: this action may only land while the
+    # stored record still matches the state the reviewer acted on.
+    expected_version = str(record.get("updated_at") or "")
 
     persona_key = auth_ctx.active_persona.key  # type: ignore[union-attr]
     actor = _actor_id(auth_ctx)
@@ -723,7 +726,13 @@ def process_approval_action(
     def _save(new_status: str) -> None:
         record["status"] = new_status
         record["updated_at"] = now_iso
-        approval_store.save_request(record)
+        approval_store.save_request(record, expected_updated_at=expected_version)
+        verify = approval_store.load_request(request_id)
+        if verify is not None and str(verify.get("updated_at")) != now_iso:
+            raise approval_store.StaleStateError(
+                "Another reviewer acted on this request just now. "
+                "Refresh to see the latest state before deciding."
+            )
 
     if action == "delegate":
         cleaned_to_id = (delegate_to_id or "").strip()
@@ -733,10 +742,17 @@ def process_approval_action(
         delegates = record.setdefault("stage_delegates", {}).setdefault(stage_key, [])
         if cleaned_to_id not in delegates:
             delegates.append(cleaned_to_id)
+        record["updated_at"] = now_iso
+        approval_store.save_request(record, expected_updated_at=expected_version)
+        verify = approval_store.load_request(request_id)
+        if verify is not None and str(verify.get("updated_at")) != now_iso:
+            raise approval_store.StaleStateError(
+                "Another reviewer acted on this request just now. "
+                "Refresh to see the latest state before deciding."
+            )
         approval_store.append_event(
             _event(current_status, current_status, stage_key, note=f"Delegated to {delegate_to_name} ({cleaned_to_id}).")
         )
-        approval_store.save_request(record)
         record_event(
             category="workflow_approval",
             target=f"{domain}:{request_id}",
@@ -826,7 +842,7 @@ def process_approval_action(
         approvals["actor_names"].append(actor_name)
 
     if len(approvals["actor_ids"]) < quorum:
-        approval_store.save_request(record)
+        _save(STATUS_PENDING)
         approval_store.append_event(
             _event(current_status, STATUS_PENDING, stage_key, note=f"Stage approval {len(approvals['actor_ids'])}/{quorum} recorded.")
         )
@@ -1362,6 +1378,97 @@ def build_corrective_action_requests(
 
 
 # ---------------------------------------------------------------------------
+# Review intelligence (aging, risk indicators, request origins)
+# ---------------------------------------------------------------------------
+
+_ACTION_TONE: Dict[str, str] = {
+    "approve": "success",
+    "reject": "danger",
+    "request_changes": "info",
+    "resubmit": "info",
+    "withdraw": "neutral",
+    "expire": "neutral",
+    "delegate": "neutral",
+    "request_created": "info",
+}
+
+_ACTION_LABEL: Dict[str, str] = {
+    "approve": "Approved",
+    "reject": "Rejected",
+    "request_changes": "Changes requested",
+    "resubmit": "Resubmitted",
+    "withdraw": "Withdrawn",
+    "expire": "Expired",
+    "delegate": "Delegated authority",
+    "request_created": "Request submitted",
+}
+
+
+def compute_aging_days(state: Dict[str, Any]) -> Optional[int]:
+    """Whole days since the request was created, for SLA/aging indicators."""
+    created = _parse_iso(state.get("created_at"))
+    if created is None:
+        return None
+    return max(0, (_now_utc() - created).days)
+
+
+def compute_days_to_expiry(state: Dict[str, Any]) -> Optional[int]:
+    """Whole days until the SLA expiry window closes (negative once past)."""
+    expiry = _parse_iso(state.get("expires_at"))
+    if expiry is None:
+        return None
+    return (expiry - _now_utc()).days
+
+
+def request_origin_label(request_item: Dict[str, Any]) -> str:
+    """Business-facing origin: user-submitted proposal vs system-detected outlier."""
+    return "Submitted proposal" if bool(request_item.get("is_submitted")) else "System-detected"
+
+
+def compute_risk_indicators(
+    request_item: Dict[str, Any],
+    state: Dict[str, Any],
+) -> List[Dict[str, str]]:
+    """Surface the governance thresholds that shaped this request as risk chips.
+
+    Pure display helper: routing decisions are made solely by ``resolve_stages``;
+    these chips make the same rules visible to the reviewer.
+    """
+    chips: List[Dict[str, str]] = []
+    domain = str(request_item.get("domain") or state.get("payload", {}).get("domain") or "")
+    amount = float(request_item.get("amount") or state.get("amount") or 0.0)
+    priority = str(request_item.get("priority") or "")
+
+    if domain == DOMAIN_CAPEX:
+        if amount >= CAPEX_EXEC_QUORUM_THRESHOLD:
+            chips.append({"label": "Dual executive sign-off tier", "tone": "info"})
+        elif amount >= CAPEX_EXEC_APPROVAL_THRESHOLD:
+            chips.append({
+                "label": f"Above ${CAPEX_EXEC_APPROVAL_THRESHOLD:,.0f} executive escalation",
+                "tone": "warning",
+            })
+    elif domain == DOMAIN_MAINTENANCE and amount >= MAINT_EXEC_APPROVAL_THRESHOLD:
+        chips.append({
+            "label": f"Above ${MAINT_EXEC_APPROVAL_THRESHOLD:,.0f} executive escalation",
+            "tone": "warning",
+        })
+
+    if priority == "Critical":
+        chips.append({"label": "Critical priority", "tone": "danger"})
+
+    if str(state.get("status")) in (STATUS_PENDING, STATUS_CHANGES_REQUESTED):
+        to_expiry = compute_days_to_expiry(state)
+        if to_expiry is not None and to_expiry <= 3:
+            chips.append({"label": "Expires soon", "tone": "danger"})
+        else:
+            aging = compute_aging_days(state)
+            if aging is not None and aging >= 7:
+                chips.append({"label": f"Aging · {aging} days in review", "tone": "warning"})
+
+    return chips
+
+
+# ---------------------------------------------------------------------------
 # Inbox query helpers
 # ---------------------------------------------------------------------------
 
@@ -1436,44 +1543,80 @@ def list_inbox_requests(
 # ---------------------------------------------------------------------------
 
 def _render_stage_progress(state: Dict[str, Any]) -> None:
-    """Render the approval chain progress (stages, quorum, approvers)."""
+    """Render the approval chain as a visual stepper (stages, quorum, approvers)."""
     stages = state.get("stages") or []
-    if len(stages) <= 1:
+    if not stages:
         return
     current = int(state.get("current_stage") or 0)
+    status = str(state.get("status"))
     approvals = state.get("stage_approvals") or {}
-    rows = []
+    parts: List[str] = []
     for idx, stage in enumerate(stages):
-        done = idx < current
-        active = idx == current and str(state.get("status")) == STATUS_PENDING
-        names = ", ".join((approvals.get(stage.get("key") or "") or {}).get("actor_names") or [])
-        state_lbl = "cleared" if done else ("in review" if active else "waiting")
-        rows.append(
-            f"Stage {idx + 1} · {html.escape(str(stage.get('label')))} — {state_lbl}"
-            + (f" · signed by {html.escape(names)}" if names else "")
+        key = str(stage.get("key") or "")
+        cleared = idx < current or status == STATUS_APPROVED
+        active = idx == current and status == STATUS_PENDING
+        names = ", ".join((approvals.get(key) or {}).get("actor_names") or [])
+        have = len((approvals.get(key) or {}).get("actor_ids") or [])
+        quorum = int(stage.get("quorum") or 1)
+        if cleared:
+            cls, mark = "done", "&#10003;"
+            state_lbl = "Cleared" + (f" · {html.escape(names)}" if names else "")
+        elif active:
+            cls, mark = "active", str(idx + 1)
+            state_lbl = "In review" + (f" · {have}/{quorum} signed" if quorum > 1 else "")
+        else:
+            cls, mark = "waiting", str(idx + 1)
+            state_lbl = "Waiting"
+        parts.append(
+            f'<div class="ai-appr-step {cls}">'
+            f'<div class="ai-appr-step-circle">{mark}</div>'
+            f'<div class="ai-appr-step-label">{html.escape(str(stage.get("label")))}</div>'
+            f'<div class="ai-appr-step-meta">{html.escape(state_lbl)}</div>'
+            f'</div>'
         )
+        if idx < len(stages) - 1:
+            connector_cls = "done" if (idx < current or status == STATUS_APPROVED) else ""
+            parts.append(f'<div class="ai-appr-connector {connector_cls}"></div>')
     st.markdown(
         '<div class="ai-approval-section-title">Approval chain</div>'
-        + "".join(f'<div class="ai-approval-copy" style="font-size:12px;">&#8226; {r}</div>' for r in rows),
+        f'<div class="ai-appr-stepper">{"".join(parts)}</div>',
         unsafe_allow_html=True,
     )
 
 
 def _render_decision_timeline(state: Dict[str, Any]) -> None:
-    """Render the full audit timeline for a request."""
+    """Render the full audit history as a styled vertical decision timeline."""
     history = list(state.get("history") or [])
     if not history:
         return
-    with st.expander(f"Decision Timeline ({len(history)} events)"):
-        for event in reversed(history):
-            ts = str(event.get("created_at") or "")[:16].replace("T", " ")
-            who = html.escape(str(event.get("actor_name") or "System"))
-            action = html.escape(str(event.get("action") or "").replace("_", " "))
-            comment = html.escape(str(event.get("comment") or ""))
-            st.markdown(
-                f"**{ts} UTC** · {who} · {action}"
-                + (f' — "{comment}"' if comment else "")
-            )
+    items: List[str] = []
+    for event in reversed(history):
+        action = str(event.get("action") or "")
+        tone = _ACTION_TONE.get(action, "neutral")
+        palette = TONE_STYLES.get(tone, TONE_STYLES["neutral"])
+        ts = str(event.get("created_at") or "")[:16].replace("T", " ")
+        who = html.escape(str(event.get("actor_name") or "System"))
+        label = html.escape(_ACTION_LABEL.get(action, action.replace("_", " ")))
+        persona = html.escape(str(event.get("actor_persona") or ""))
+        comment = html.escape(str(event.get("comment") or ""))
+        meta = f"{ts} UTC · {who}" + (f" · {persona}" if persona and persona != "None" else "")
+        comment_html = (
+            f'<div class="ai-appr-tl-comment">&#8220;{comment}&#8221;</div>' if comment else ""
+        )
+        items.append(
+            f'<div class="ai-appr-tl-item">'
+            f'<div class="ai-appr-tl-dot" style="background:{palette["dot"]};"></div>'
+            f'<div><div class="ai-appr-tl-head">{label}</div>'
+            f'<div class="ai-appr-tl-meta">{meta}</div>{comment_html}</div>'
+            f'</div>'
+        )
+    with st.expander(f"Decision timeline · {len(history)} events"):
+        st.markdown(f'<div class="ai-appr-timeline">{"".join(items)}</div>', unsafe_allow_html=True)
+
+
+def render_decision_timeline(state: Dict[str, Any]) -> None:
+    """Public wrapper: one shared timeline renderer for the inbox and pages."""
+    _render_decision_timeline(state)
 
 
 def render_approval_card(
@@ -1507,25 +1650,51 @@ def _render_approval_card(
         tone=str(state.get("tone") or "warning"),
     )
 
+    origin_label = request_origin_label(request_item)
+    aging = compute_aging_days(state)
+    age_caption = f"Opened {aging} {'day' if aging == 1 else 'days'} ago" if aging is not None else ""
+    age_html = f'<div class="ai-approval-sub">{html.escape(age_caption)}</div>' if age_caption else ""
+    risk_chips = compute_risk_indicators(request_item, state)
+    risk_html = ""
+    if risk_chips:
+        chip_spans = "".join(
+            status_badge_html(str(chip.get("label")), tone=str(chip.get("tone")))
+            for chip in risk_chips
+        )
+        risk_html = f'<div class="ai-appr-chip-row">{chip_spans}</div>'
+
     with st.container(border=True):
         st.markdown(
             f'<div class="ai-approval-header">'
             f'<div>'
             f'<div class="ai-approval-title">{html.escape(str(request_item.get("title", "")))}</div>'
             f'<div class="ai-approval-sub">{html.escape(str(request_item.get("subtitle", "")))}</div>'
+            f'{age_html}'
             f'</div>'
-            f'<div>{badge_html}</div>'
+            f'<div class="ai-approval-header-badges">'
+            f'{status_badge_html(origin_label, tone="info")}'
+            f'{badge_html}'
             f'</div>'
-            f'<div class="ai-approval-meta-grid">'
+            f'</div>'
+            f'<div class="ai-appr-grid">'
             f'<div>'
-            f'<div class="ai-approval-meta-label">{html.escape(str(request_item.get("primary_metric_label", "Amount")))}</div>'
-            f'<div class="ai-approval-meta-value">{html.escape(str(request_item.get("primary_metric_value", "—")))}</div>'
+            f'<div class="ai-appr-metric-label">{html.escape(str(request_item.get("primary_metric_label", "Amount")))}</div>'
+            f'<div class="ai-appr-metric-value">{html.escape(str(request_item.get("primary_metric_value", "—")))}</div>'
             f'</div>'
             f'<div>'
-            f'<div class="ai-approval-meta-label">{html.escape(str(request_item.get("secondary_metric_label", "Business priority")))}</div>'
-            f'<div class="ai-approval-meta-value priority">{html.escape(str(request_item.get("secondary_metric_value", "High")))}</div>'
+            f'<div class="ai-appr-metric-label">Property</div>'
+            f'<div class="ai-appr-metric-value">{html.escape(str(request_item.get("property_id", "—")))}</div>'
+            f'</div>'
+            f'<div>'
+            f'<div class="ai-appr-metric-label">Market</div>'
+            f'<div class="ai-appr-metric-value">{html.escape(str(request_item.get("market_name", "—")))}</div>'
+            f'</div>'
+            f'<div>'
+            f'<div class="ai-appr-metric-label">{html.escape(str(request_item.get("secondary_metric_label", "Business priority")))}</div>'
+            f'<div class="ai-appr-metric-value priority">{html.escape(str(request_item.get("secondary_metric_value", "High")))}</div>'
             f'</div>'
             f'</div>'
+            f'{risk_html}'
             f'<div class="ai-approval-section-title">Recommendation</div>'
             f'<div class="ai-approval-copy">{html.escape(str(request_item.get("recommendation", "")))}</div>'
             f'<div class="ai-approval-section-title">Supporting evidence</div>',
@@ -1543,7 +1712,7 @@ def _render_approval_card(
         evidence_df = request_item.get("evidence_df")
         if isinstance(evidence_df, pd.DataFrame) and not evidence_df.empty:
             with st.expander("View Supporting Gold Records"):
-                st.dataframe(evidence_df, width="stretch", hide_index=True)
+                st.dataframe(evidence_df, use_container_width=True, hide_index=True)
 
         _render_stage_progress(state)
 
@@ -1566,7 +1735,10 @@ def _render_approval_card(
         )
 
         st.markdown(
-            '<div class="ai-approval-section-title" style="margin-top:0;">Reviewer comments</div>',
+            '<div class="ai-approval-section-title" style="margin-top:0;">Reviewer comments</div>'
+            '<div class="ai-approval-copy" style="font-size:12px;">'
+            'A comment is required when rejecting or requesting changes, and when resubmitting a revised proposal.'
+            '</div>',
             unsafe_allow_html=True,
         )
 
@@ -1621,7 +1793,7 @@ def _render_approval_card(
                 type="primary",
                 disabled=is_terminal or not can_approve,
                 help=None if can_approve else approve_reason,
-                width="stretch",
+                use_container_width=True,
             ):
                 _run("approve")
         with c2:
@@ -1631,7 +1803,7 @@ def _render_approval_card(
                 type="secondary",
                 disabled=is_terminal or not can_reject,
                 help=None if can_reject else reject_reason,
-                width="stretch",
+                use_container_width=True,
             ):
                 _run("reject")
 
@@ -1641,7 +1813,7 @@ def _render_approval_card(
                     "Resubmit Revised Proposal",
                     key=f"approval_btn_resubmit_{domain}_{req_id}",
                     type="secondary",
-                    width="stretch",
+                    use_container_width=True,
                 ):
                     _run("resubmit")
         else:
@@ -1650,7 +1822,7 @@ def _render_approval_card(
                 key=f"approval_btn_changes_{domain}_{req_id}",
                 type="secondary",
                 disabled=is_terminal or not can_request_changes,
-                width="stretch",
+                use_container_width=True,
             ):
                 _run("request_changes")
 
@@ -1659,7 +1831,7 @@ def _render_approval_card(
                 "Withdraw Request",
                 key=f"approval_btn_withdraw_{domain}_{req_id}",
                 type="secondary",
-                width="stretch",
+                use_container_width=True,
             ):
                 _run("withdraw")
 
@@ -1677,7 +1849,7 @@ def _render_approval_card(
                     "Confirm Delegation",
                     key=f"approval_btn_delegate_{domain}_{req_id}",
                     type="secondary",
-                    width="stretch",
+                    use_container_width=True,
                 ):
                     _run("delegate", delegate_to_id=d_id, delegate_to_name=d_name)
 
@@ -1896,11 +2068,14 @@ def render_contextual_approval_section(
         def _fmt_idx(i: int) -> str:
             req = merged[i]
             st_meta = get_request_state(auth_ctx, domain, req["id"])
-            return f"{req['title']} · {req.get('primary_metric_value', '')} [{st_meta['label']}]"
+            return (
+                f"{req['title']} · {req.get('primary_metric_value', '')} · "
+                f"{request_origin_label(req)} [{st_meta['label']}]"
+            )
 
         selected_idx = int(
             st.selectbox(
-                "Select Approval Request",
+                "Open approval request",
                 options,
                 format_func=_fmt_idx,
                 key=sel_key,

@@ -281,7 +281,7 @@ def main() -> None:
     events = get_recent_events(limit=15)
     if events:
         events_df = pd.DataFrame(events)
-        st.dataframe(events_df, width="stretch", hide_index=True)
+        st.dataframe(events_df, use_container_width=True, hide_index=True)
     else:
         st.info("No queries recorded yet in this session. Query execution logs will appear here as pages are accessed.")
 

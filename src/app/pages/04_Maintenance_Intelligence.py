@@ -18,7 +18,6 @@ from utils.persona_views import (
     compute_maintenance_summary as _compute_maintenance_summary,
     load_maintenance_summary_dataset,
 )
-from utils.theme import CHART_COLORS
 from utils.ui import (
     apply_theme,
     chart_card,
@@ -146,7 +145,7 @@ def main() -> None:
                 badge_tone="neutral",
             ):
                 mkt_spend = filtered.groupby("market_name")["total_maintenance_cost"].sum().sort_values(ascending=False)
-                st.bar_chart(mkt_spend, color=CHART_COLORS["brand"])
+                st.bar_chart(mkt_spend, color="#0F9D83")
 
         with m_ch2:
             with chart_card(
@@ -162,7 +161,7 @@ def main() -> None:
                         .sum()
                         .sort_values(ascending=False)
                     )
-                    st.bar_chart(mkt_backlog, color=CHART_COLORS["info"])
+                    st.bar_chart(mkt_backlog, color="#3478C8")
 
         render_contextual_approval_section(
             auth_ctx,
