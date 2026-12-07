@@ -1059,6 +1059,104 @@ section[data-testid="stSidebar"] div[data-testid="stPageLink"] a span {
     section[data-testid="stSidebar"] div[data-testid="stPageLink"] a span { font-size: .72rem !important; }
     .saas-sidebar-footer { padding-top: .3rem !important; }
 }
+
+/* Final layout fixes from the review: keep the Streamlit toolbar usable, anchor sidebar furniture, and prevent KPI collisions. */
+header[data-testid="stHeader"] {
+    height: 3.25rem !important;
+    min-height: 3.25rem !important;
+    background: #FFFFFF !important;
+    pointer-events: none !important;
+    z-index: 120 !important;
+}
+header[data-testid="stHeader"] > div {
+    height: 3.25rem !important;
+    min-height: 3.25rem !important;
+}
+header[data-testid="stHeader"] * { pointer-events: auto !important; }
+.main .block-container,
+div[data-testid="stMainBlockContainer"],
+.stMainBlockContainer {
+    padding-top: 4.25rem !important;
+}
+div[class*="st-key-databricks_workspace_topbar"] { top: 3.25rem !important; }
+
+header[data-testid="stSidebarHeader"] button,
+div[data-testid="stSidebarHeader"] button,
+section[data-testid="stSidebar"] button[data-testid="stSidebarCollapseButton"] {
+    background: #262626 !important;
+    color: #F3F4F6 !important;
+    border: 1px solid #3D3D3D !important;
+    border-radius: 6px !important;
+    box-shadow: none !important;
+}
+header[data-testid="stSidebarHeader"] button:hover,
+div[data-testid="stSidebarHeader"] button:hover,
+section[data-testid="stSidebar"] button[data-testid="stSidebarCollapseButton"]:hover {
+    background: #333333 !important;
+    border-color: #555555 !important;
+}
+section[data-testid="stSidebar"] div[data-testid="stSidebarUserContent"] {
+    position: relative !important;
+    padding-bottom: 70px !important;
+}
+section[data-testid="stSidebar"] .saas-sidebar-footer {
+    position: absolute !important;
+    left: 0.8rem !important;
+    right: 0.8rem !important;
+    bottom: 0.7rem !important;
+    width: auto !important;
+    margin: 0 !important;
+    padding: 0.55rem 0.4rem 0.1rem !important;
+    background: #1B1B1B !important;
+    z-index: 5 !important;
+}
+
+/* KPI header content stacks so long status pills never collide with labels. */
+.ai-kpi-card {
+    display: flex !important;
+    flex-direction: column !important;
+    min-height: 166px !important;
+}
+.ai-kpi-top {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    justify-content: flex-start !important;
+    gap: 0.38rem !important;
+    min-width: 0 !important;
+}
+.ai-kpi-label {
+    width: 100% !important;
+    line-height: 1.28 !important;
+    overflow-wrap: anywhere !important;
+}
+.ai-kpi-top .ai-badge {
+    display: inline-flex !important;
+    align-items: flex-start !important;
+    flex-wrap: wrap !important;
+    gap: 0.25rem !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    width: fit-content !important;
+    white-space: normal !important;
+    overflow-wrap: anywhere !important;
+    line-height: 1.25 !important;
+    font-size: 0.64rem !important;
+}
+.ai-kpi-top .ai-badge-dot { flex: 0 0 6px !important; margin-top: 0.16rem !important; }
+.ai-kpi-value { margin-top: 0.5rem !important; line-height: 1.15 !important; }
+.ai-kpi-footer { margin-top: auto !important; }
+
+@media (max-height: 720px) {
+    section[data-testid="stSidebar"] div[data-testid="stSidebarUserContent"] { padding-bottom: 58px !important; }
+    section[data-testid="stSidebar"] .saas-sidebar-footer { bottom: 0.35rem !important; padding-top: 0.35rem !important; }
+    section[data-testid="stSidebar"] .saas-sidebar-tagline { font-size: 0.61rem !important; line-height: 1.2 !important; }
+}
+@media (max-width: 640px) {
+    .main .block-container,
+    div[data-testid="stMainBlockContainer"],
+    .stMainBlockContainer { padding-top: 3.8rem !important; }
+}
 '''
 
 def get_theme_css() -> str:
