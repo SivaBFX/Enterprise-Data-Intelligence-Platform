@@ -92,14 +92,14 @@ class TestNavigationAndAgents(unittest.TestCase):
         st_stub.captured_markdown.clear()
         ui.apply_theme()
         full_css = "\n".join(st_stub.captured_markdown)
-        self.assertIn("--edip-canvas: #F6F8FB", full_css)
-        self.assertIn("--edip-brand: #0F9D83", full_css)
-        self.assertIn("--edip-brand-hover: #0C806A", full_css)
-        self.assertIn("--edip-brand-soft: #E6F7F3", full_css)
-        self.assertIn("--edip-ink: #16233A", full_css)
-        self.assertIn("--edip-secondary: #5B6B7F", full_css)
-        self.assertIn("--edip-muted: #8A99AB", full_css)
-        self.assertIn("--edip-border: #E4E9F0", full_css)
+        self.assertIn("--edip-canvas: #F6F7F8", full_css)
+        self.assertIn("--edip-brand: #FF3621", full_css)
+        self.assertIn("--edip-brand-hover: #E64B35", full_css)
+        self.assertIn("--edip-brand-soft: #FFF0EC", full_css)
+        self.assertIn("--edip-ink: #202124", full_css)
+        self.assertIn("--edip-secondary: #676D75", full_css)
+        self.assertIn("--edip-muted: #8A9098", full_css)
+        self.assertIn("--edip-border: #E5E7EB", full_css)
         self.assertIn("min-width: 250px !important", full_css)
         self.assertIn("key*=\"genie_suggest\"", full_css)
         self.assertIn("key*=\"persona_btn_\"", full_css)
@@ -125,19 +125,20 @@ class TestNavigationAndAgents(unittest.TestCase):
         self.assertIn("ai-kpi-footer", html)
         self.assertIn("$595,612", html)
 
-    def test_sidebar_tagline_and_top_nav_avatar(self) -> None:
-        """Verify sidebar skyline tagline and top navigation avatar badge."""
+    def test_sidebar_brand_and_topbar_profile(self) -> None:
+        """Verify sidebar brand block and workspace topbar profile badge."""
         st_stub.captured_markdown.clear()
         ui.render_sidebar("Executive Overview")
         sidebar_html = "\n".join(st_stub.captured_markdown)
-        self.assertIn("saas-sidebar-footer", sidebar_html)
-        self.assertIn("Smarter Insights.", sidebar_html)
-        self.assertIn("Greater Impact.", sidebar_html)
+        self.assertIn("saas-sidebar-brand", sidebar_html)
+        self.assertIn("saas-nav-group-label", sidebar_html)
+        self.assertIn("Property Intelligence", sidebar_html)
 
         st_stub.captured_markdown.clear()
         ui.render_top_navigation(current_page="Executive Overview")
         top_html = "\n".join(st_stub.captured_markdown)
-        self.assertIn("top-nav-avatar", top_html)
+        self.assertIn("dbx-topbar-user", top_html)
+        self.assertIn("dbx-profile-avatar", top_html)
         self.assertIn("SM", top_html)
 
     def test_minimal_light_theme_and_font_sizes(self) -> None:
