@@ -205,7 +205,7 @@ def render_sidebar(
     active_page: str = "Executive Overview",
     allowed_pages: Optional[Collection[str]] = None,
 ) -> None:
-    """Render a compact workspace sidebar with every authorized destination visible."""
+    """Render every authorized destination in a full-height, non-scrolling workspace sidebar."""
     allowed_set = set(allowed_pages) if allowed_pages is not None else None
     with st.sidebar:
         _render_html(
@@ -224,35 +224,28 @@ def render_sidebar(
             '</div>'
         )
 
-        for group in SIDEBAR_NAV_GROUPS:
-            visible_items = (
-                [item for item in group["items"] if item[1] in allowed_set]
-                if allowed_set is not None
-                else list(group["items"])
-            )
-            if not visible_items:
-                continue
-            _render_html(f'<div class="saas-nav-group-label">{_escape(group["group"])}</div>')
-            for label, path, icon in visible_items:
-                if _page_exists(path):
-                    st.page_link(path, label=label, icon=icon)
-                else:
-                    _render_html(
-                        '<div class="ai-nav-pill-planned">'
-                        f'<span>{_escape(label)}</span>'
-                        '<span class="ai-nav-soon-tag">Planned</span>'
-                        '</div>'
-                    )
-
-        _render_html(
-            '<div class="saas-sidebar-footer">'
-            '<div class="dbx-footer-accent"></div>'
-            '<div class="saas-sidebar-tagline">'
-            '<div>Smarter Insights.</div>'
-            '<div>Greater Impact.</div>'
-            '</div>'
-            '</div>'
-        )
+        with st.container(key="workspace_sidebar_groups"):
+            for group in SIDEBAR_NAV_GROUPS:
+                visible_items = (
+                    [item for item in group["items"] if item[1] in allowed_set]
+                    if allowed_set is not None
+                    else list(group["items"])
+                )
+                if not visible_items:
+                    continue
+                slug = "".join(ch.lower() if ch.isalnum() else "_" for ch in group["group"]).strip("_")
+                with st.container(key=f"workspace_sidebar_group_{slug}"):
+                    _render_html(f'<div class="saas-nav-group-label">{_escape(group["group"])}</div>')
+                    for label, path, icon in visible_items:
+                        if _page_exists(path):
+                            st.page_link(path, label=label, icon=icon)
+                        else:
+                            _render_html(
+                                '<div class="ai-nav-pill-planned">'
+                                f'<span>{_escape(label)}</span>'
+                                '<span class="ai-nav-soon-tag">Planned</span>'
+                                '</div>'
+                            )
 
 
 
@@ -307,9 +300,12 @@ def render_top_navigation(
                     else ""
                 )
                 _render_html(
-                    f'<div class="dbx-topbar-user"><div class="top-nav-avatar"{tooltip_attr}>'
-                    f'{_escape(user_initials)}<span class="top-nav-avatar-chevron">⌄</span>'
-                    '</div></div>'
+                    f'<div class="dbx-topbar-user">'
+                    f'<div class="dbx-profile-button"{tooltip_attr} aria-label="User profile">'
+                    f'<span class="dbx-profile-avatar">{_escape(user_initials)}</span>'
+                    '<span class="dbx-profile-chevron" aria-hidden="true">⌄</span>'
+                    '</div>'
+                    '</div>'
                 )
 
 
