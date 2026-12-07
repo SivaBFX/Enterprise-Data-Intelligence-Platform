@@ -1157,6 +1157,122 @@ section[data-testid="stSidebar"] .saas-sidebar-footer {
     div[data-testid="stMainBlockContainer"],
     .stMainBlockContainer { padding-top: 3.8rem !important; }
 }
+
+/* Sidebar spacing and avatar refinements from visual review */
+header[data-testid="stSidebarHeader"], div[data-testid="stSidebarHeader"] {
+    position: absolute !important;
+    top: 0.35rem !important;
+    right: 0.55rem !important;
+    width: 28px !important;
+    height: 28px !important;
+    min-height: 28px !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    z-index: 20 !important;
+}
+section[data-testid="stSidebar"] > div:first-child,
+section[data-testid="stSidebar"] div[data-testid="stSidebarContent"] {
+    height: 100vh !important;
+    max-height: 100vh !important;
+    padding-top: 0 !important;
+    margin-top: 0 !important;
+    overflow: hidden !important;
+    overflow-y: hidden !important;
+}
+section[data-testid="stSidebar"] div[data-testid="stSidebarUserContent"] {
+    height: 100% !important;
+    max-height: 100% !important;
+    padding: 0.25rem 0.75rem 0 !important;
+    overflow: hidden !important;
+}
+section[data-testid="stSidebar"] div[data-testid="stSidebarUserContent"] > div[data-testid="stVerticalBlock"] {
+    height: 100% !important;
+    min-height: 100% !important;
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 0 !important;
+}
+section[data-testid="stSidebar"] .saas-sidebar-brand {
+    flex: 0 0 auto !important;
+    padding: 0.3rem 0.35rem 0.6rem !important;
+    margin: 0 0 0.2rem !important;
+}
+section[data-testid="stSidebar"] .saas-brand-icon { width: 31px !important; height: 31px !important; }
+section[data-testid="stSidebar"] .saas-brand-title { font-size: 0.82rem !important; }
+section[data-testid="stSidebar"] .saas-brand-subtitle { font-size: 0.62rem !important; }
+section[data-testid="stSidebar"] div[class*="st-key-workspace_sidebar_groups"] {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    display: flex !important;
+    flex-direction: column !important;
+}
+section[data-testid="stSidebar"] div[class*="st-key-workspace_sidebar_groups"] > div[data-testid="stVerticalBlock"] {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: space-between !important;
+    gap: 0 !important;
+    padding: 0.15rem 0 0.3rem !important;
+}
+section[data-testid="stSidebar"] div[class*="st-key-workspace_sidebar_group_"] {
+    flex: 0 0 auto !important;
+    min-height: 0 !important;
+}
+section[data-testid="stSidebar"] .saas-nav-group-label {
+    padding: 0.35rem 0.55rem 0.12rem !important;
+    line-height: 1 !important;
+    font-size: 0.6rem !important;
+}
+section[data-testid="stSidebar"] div[data-testid="stPageLink"] { margin: 0 !important; }
+section[data-testid="stSidebar"] div[data-testid="stPageLink"] a {
+    min-height: 28px !important;
+    height: 28px !important;
+    padding: 0 0.55rem !important;
+    gap: 0.48rem !important;
+}
+section[data-testid="stSidebar"] div[data-testid="stPageLink"] a p,
+section[data-testid="stSidebar"] div[data-testid="stPageLink"] a span {
+    font-size: 0.72rem !important;
+    line-height: 1.05 !important;
+}
+section[data-testid="stSidebar"] .saas-sidebar-footer { display: none !important; }
+
+.dbx-profile-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.28rem;
+    padding: 2px 4px;
+    border-radius: 999px;
+    cursor: default;
+}
+.dbx-profile-avatar {
+    width: 34px;
+    height: 34px;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(145deg, #FFF1ED, #FFE1D9);
+    border: 1px solid #FFC4B5;
+    color: #A63A28;
+    font-size: 0.72rem;
+    font-weight: 750;
+    letter-spacing: 0.015em;
+    box-shadow: 0 1px 2px rgba(31,35,40,.08);
+}
+.dbx-profile-chevron { color: #707780; font-size: 0.7rem; line-height: 1; }
+@media (max-height: 720px) {
+    section[data-testid="stSidebar"] .saas-sidebar-brand { padding: 0.22rem 0.35rem 0.42rem !important; }
+    section[data-testid="stSidebar"] .saas-nav-group-label { padding-top: 0.24rem !important; padding-bottom: 0.08rem !important; }
+    section[data-testid="stSidebar"] div[data-testid="stPageLink"] a { min-height: 25px !important; height: 25px !important; }
+    section[data-testid="stSidebar"] div[data-testid="stPageLink"] a p,
+    section[data-testid="stSidebar"] div[data-testid="stPageLink"] a span { font-size: 0.7rem !important; }
+}
 '''
 
 def get_theme_css() -> str:
