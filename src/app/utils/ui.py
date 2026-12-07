@@ -2688,9 +2688,10 @@ def render_sidebar(
         _render_html(
             '<div class="saas-sidebar-brand">'
             '<div class="saas-brand-icon">'
-            '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">'
-            '<path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>'
-            '<polyline points="9 22 9 12 15 12 15 22"></polyline>'
+            '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">'
+            '<path d="M5 5.5h8.2a6.5 6.5 0 1 1 0 13H5"></path>'
+            '<path d="M5 10h7.4"></path>'
+            '<path d="M5 14.5h7.4"></path>'
             '</svg>'
             '</div>'
             '<div>'
