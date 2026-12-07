@@ -240,7 +240,7 @@ def render_sidebar(
                 if index:
                     spacer_height = (
                         f"max(10px, min(118px, "
-                        f"calc((100vh - 480px) / {gap_count})))"
+                        f"calc((100vh - 425px) / {gap_count})))"
                     )
                     _render_html(
                         f'<div class="dbx-sidebar-fill" style="height:{spacer_height};'
