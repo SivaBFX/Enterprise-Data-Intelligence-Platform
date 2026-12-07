@@ -235,17 +235,7 @@ def render_sidebar(
         )
 
         with st.container(key="workspace_sidebar_groups"):
-            gap_count = max(len(visible_groups) - 1, 1)
-            for index, (group, items) in enumerate(visible_groups):
-                if index:
-                    spacer_height = (
-                        f"max(10px, min(118px, "
-                        f"calc((100vh - 425px) / {gap_count})))"
-                    )
-                    _render_html(
-                        f'<div class="dbx-sidebar-fill" style="height:{spacer_height};'
-                        f'min-height:10px;max-height:118px;flex:0 0 auto;"></div>'
-                    )
+            for group, items in visible_groups:
                 slug = "".join(ch.lower() if ch.isalnum() else "_" for ch in group["group"]).strip("_")
                 with st.container(key=f"workspace_sidebar_group_{slug}"):
                     _render_html(f'<div class="saas-nav-group-label">{_escape(group["group"])}</div>')
