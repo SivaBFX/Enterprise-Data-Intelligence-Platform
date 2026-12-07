@@ -592,7 +592,7 @@ class TestStage2PersonaViewsAndEnforcement(unittest.TestCase):
             self.assertEqual(queried_tables, expected_home_tables)
             self.assertTrue(queried_tables.issubset(set(ctx.allowed_tables)))
             joined_html = "\n".join(st_stub.captured_markdown)
-            self.assertIn("YOUR METRICS", joined_html)
+            self.assertIn("Your Metrics", joined_html)
 
     def test_persona_views_handle_empty_datasets_and_pending_uc_permissions(self) -> None:
         for persona_key in ("portfolio_exec", "market_ops", "asset_manager", "maintenance_capex"):
@@ -896,7 +896,9 @@ class TestStep1OBOAndDecisionDataSafeguards(unittest.TestCase):
         mock_cfg.assert_not_called()
         self.assertIsNone(res["error"])
         self.assertEqual(len(res["df"]), 1)
-        self.assertEqual(captured_tokens, ["tok-alice-1", "tok-alice-1"])
+        # Connection reuse: two queries with the same OBO token open exactly
+        # one SQL connection; a rotated or different token would open another.
+        self.assertEqual(captured_tokens, ["tok-alice-1"])
 
     def test_untrusted_active_persona_is_blocked_from_dispatching(self) -> None:
         exec_persona = authz.PERSONA_BY_KEY["portfolio_exec"]
@@ -956,7 +958,7 @@ class TestStep1OBOAndDecisionDataSafeguards(unittest.TestCase):
                     pv.render_persona_dashboard(ctx)
 
             joined = "\n".join(st_stub.captured_markdown)
-            self.assertIn("YOUR METRICS", joined)
+            self.assertIn("Your Metrics", joined)
             self.assertIn("Unity Catalog Permission Pending", joined)
             self.assertIn(html.escape(persona.display_name), joined)
 

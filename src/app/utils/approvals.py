@@ -1543,7 +1543,7 @@ def _render_approval_card(
         evidence_df = request_item.get("evidence_df")
         if isinstance(evidence_df, pd.DataFrame) and not evidence_df.empty:
             with st.expander("View Supporting Gold Records"):
-                st.dataframe(evidence_df, use_container_width=True, hide_index=True)
+                st.dataframe(evidence_df, width="stretch", hide_index=True)
 
         _render_stage_progress(state)
 
@@ -1621,7 +1621,7 @@ def _render_approval_card(
                 type="primary",
                 disabled=is_terminal or not can_approve,
                 help=None if can_approve else approve_reason,
-                use_container_width=True,
+                width="stretch",
             ):
                 _run("approve")
         with c2:
@@ -1631,7 +1631,7 @@ def _render_approval_card(
                 type="secondary",
                 disabled=is_terminal or not can_reject,
                 help=None if can_reject else reject_reason,
-                use_container_width=True,
+                width="stretch",
             ):
                 _run("reject")
 
@@ -1641,7 +1641,7 @@ def _render_approval_card(
                     "Resubmit Revised Proposal",
                     key=f"approval_btn_resubmit_{domain}_{req_id}",
                     type="secondary",
-                    use_container_width=True,
+                    width="stretch",
                 ):
                     _run("resubmit")
         else:
@@ -1650,7 +1650,7 @@ def _render_approval_card(
                 key=f"approval_btn_changes_{domain}_{req_id}",
                 type="secondary",
                 disabled=is_terminal or not can_request_changes,
-                use_container_width=True,
+                width="stretch",
             ):
                 _run("request_changes")
 
@@ -1659,7 +1659,7 @@ def _render_approval_card(
                 "Withdraw Request",
                 key=f"approval_btn_withdraw_{domain}_{req_id}",
                 type="secondary",
-                use_container_width=True,
+                width="stretch",
             ):
                 _run("withdraw")
 
@@ -1677,7 +1677,7 @@ def _render_approval_card(
                     "Confirm Delegation",
                     key=f"approval_btn_delegate_{domain}_{req_id}",
                     type="secondary",
-                    use_container_width=True,
+                    width="stretch",
                 ):
                     _run("delegate", delegate_to_id=d_id, delegate_to_name=d_name)
 
