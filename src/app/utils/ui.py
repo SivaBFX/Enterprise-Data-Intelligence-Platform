@@ -205,8 +205,18 @@ def render_sidebar(
     active_page: str = "Executive Overview",
     allowed_pages: Optional[Collection[str]] = None,
 ) -> None:
-    """Render every authorized destination in a full-height, non-scrolling workspace sidebar."""
+    """Render authorized navigation destinations distributed over the full sidebar height."""
     allowed_set = set(allowed_pages) if allowed_pages is not None else None
+    visible_groups = []
+    for group in SIDEBAR_NAV_GROUPS:
+        items = (
+            [item for item in group["items"] if item[1] in allowed_set]
+            if allowed_set is not None
+            else list(group["items"])
+        )
+        if items:
+            visible_groups.append((group, items))
+
     with st.sidebar:
         _render_html(
             '<div class="saas-sidebar-brand">'
@@ -225,18 +235,21 @@ def render_sidebar(
         )
 
         with st.container(key="workspace_sidebar_groups"):
-            for group in SIDEBAR_NAV_GROUPS:
-                visible_items = (
-                    [item for item in group["items"] if item[1] in allowed_set]
-                    if allowed_set is not None
-                    else list(group["items"])
-                )
-                if not visible_items:
-                    continue
+            gap_count = max(len(visible_groups) - 1, 1)
+            for index, (group, items) in enumerate(visible_groups):
+                if index:
+                    spacer_height = (
+                        f"max(10px, min(118px, "
+                        f"calc((100vh - 480px) / {gap_count})))"
+                    )
+                    _render_html(
+                        f'<div class="dbx-sidebar-fill" style="height:{spacer_height};'
+                        f'min-height:10px;max-height:118px;flex:0 0 auto;"></div>'
+                    )
                 slug = "".join(ch.lower() if ch.isalnum() else "_" for ch in group["group"]).strip("_")
                 with st.container(key=f"workspace_sidebar_group_{slug}"):
                     _render_html(f'<div class="saas-nav-group-label">{_escape(group["group"])}</div>')
-                    for label, path, icon in visible_items:
+                    for label, path, icon in items:
                         if _page_exists(path):
                             st.page_link(path, label=label, icon=icon)
                         else:
