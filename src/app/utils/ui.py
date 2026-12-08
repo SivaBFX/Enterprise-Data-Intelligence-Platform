@@ -105,6 +105,7 @@ SIDEBAR_NAV_GROUPS = [
         "group": "ANALYTICS & AI",
         "items": [
             ("Performance Analytics", "pages/06_Performance_Analytics.py", ":material/insights:"),
+            ("Portfolio Dashboard", "pages/10_Portfolio_Dashboard.py", ":material/space_dashboard:"),
             ("AI Business Assistant", "pages/07_AI_Business_Assistant.py", ":material/auto_awesome:"),
         ],
     },
