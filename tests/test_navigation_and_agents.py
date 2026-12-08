@@ -98,7 +98,7 @@ class TestNavigationAndAgents(unittest.TestCase):
         self.assertIn("--edip-brand-soft: #E6F7F3", full_css)
         self.assertIn("--edip-ink: #16233A", full_css)
         self.assertIn("--edip-secondary: #5B6B7F", full_css)
-        self.assertIn("--edip-muted: #8A99AB", full_css)
+        self.assertIn("--edip-muted: #5F6E82", full_css)  # WCAG AA-compliant muted text (on canvas + surface)
         self.assertIn("--edip-border: #E4E9F0", full_css)
         self.assertIn("min-width: 250px !important", full_css)
         self.assertIn("key*=\"genie_suggest\"", full_css)
@@ -125,20 +125,30 @@ class TestNavigationAndAgents(unittest.TestCase):
         self.assertIn("ai-kpi-footer", html)
         self.assertIn("$595,612", html)
 
-    def test_sidebar_tagline_and_top_nav_avatar(self) -> None:
-        """Verify sidebar skyline tagline and top navigation avatar badge."""
+    def test_sidebar_brand_and_account_menu(self) -> None:
+        """Verify sidebar brand block renders and skyline footer is retired."""
         st_stub.captured_markdown.clear()
         ui.render_sidebar("Executive Overview")
         sidebar_html = "\n".join(st_stub.captured_markdown)
-        self.assertIn("saas-sidebar-footer", sidebar_html)
-        self.assertIn("Smarter Insights.", sidebar_html)
-        self.assertIn("Greater Impact.", sidebar_html)
+        self.assertIn("saas-sidebar-brand", sidebar_html)
+        self.assertIn("saas-nav-group-label", sidebar_html)
+        self.assertIn("ai-sidebar-foot", sidebar_html)
+        self.assertIn(ui.APP_VERSION, sidebar_html)
+        # Decorative skyline footer removed in the premium refinement pass.
+        self.assertNotIn("Smarter Insights.", sidebar_html)
+        self.assertNotIn("saas-sidebar-footer", sidebar_html)
 
+    def test_top_nav_breadcrumbs_and_popover_account(self) -> None:
+        """Verify class-based breadcrumbs and functional popover account menu."""
         st_stub.captured_markdown.clear()
+        st_stub.captured_popovers.clear()
         ui.render_top_navigation(current_page="Executive Overview")
         top_html = "\n".join(st_stub.captured_markdown)
-        self.assertIn("top-nav-avatar", top_html)
-        self.assertIn("SM", top_html)
+        self.assertIn("ai-breadcrumb", top_html)
+        self.assertIn("ai-crumb-current", top_html)
+        # Account chip renders as a popover with the user's initials.
+        self.assertIn("SM", st_stub.captured_popovers)
+        self.assertIn("ai-user-menu", top_html)
 
     def test_minimal_light_theme_and_font_sizes(self) -> None:
         """Verify light minimal theme, token-based styling, and restrained font sizing rules."""

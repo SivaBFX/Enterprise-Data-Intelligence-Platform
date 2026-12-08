@@ -21,11 +21,13 @@ from utils.theme import CHART_COLORS
 from utils.ui import (
     apply_theme,
     chart_card,
-    render_empty_state,
+    gold_freshness_badge,
+    render_data_gate,
     render_formatted_table,
     render_header,
     render_kpi_row,
     render_page_header,
+    render_query_error_state,
     render_section_header,
 )
 
@@ -58,42 +60,30 @@ def main() -> None:
             )
 
         if payload.get("error"):
-            render_page_header(
+            render_data_gate(
                 title="Market Intelligence",
                 description="Compare residential property performance across markets.",
                 domain_label="Market Intelligence",
                 status_text="Pending UC Access" if payload.get("permission_denied") else "Query Error",
                 status_tone="warning" if payload.get("permission_denied") else "danger",
-            )
-            render_empty_state(
-                "Unity Catalog Permission Pending" if payload.get("permission_denied") else "Unable to Load Market Data",
-                str(payload["error"]),
+                empty_title="Unity Catalog Permission Pending" if payload.get("permission_denied") else "Unable to Load Market Data",
+                empty_message=str(payload["error"]),
                 tone="warning" if payload.get("permission_denied") else "danger",
             )
-            st.stop()
 
         df = payload["df"]
         if df.empty:
-            render_page_header(
+            render_data_gate(
                 title="Market Intelligence",
                 description="Compare residential property performance across markets.",
                 domain_label="Market Intelligence",
                 status_text="No Records",
                 status_tone="warning",
+                empty_title="No Market Data Available",
+                empty_message=f"Table {payload['table_name']} returned zero rows.",
             )
-            render_empty_state(
-                "No Market Data Available",
-                f"Table {payload['table_name']} returned zero rows.",
-                tone="warning",
-            )
-            st.stop()
 
-        freshness = payload["freshness"]
-        freshness_badge = (
-            f"Gold Synced · {freshness['timestamp']}"
-            if freshness.get("status") == "available"
-            else "Gold Layer Connected"
-        )
+        sync_badge = gold_freshness_badge(payload["freshness"])
 
         months = sorted(
             [pd.Timestamp(m) for m in df["month"].dropna().unique()],
@@ -106,7 +96,7 @@ def main() -> None:
             description="Regional benchmarking across occupancy, rental revenue, operating expenses, and net operating income.",
             domain_label="Portfolio Intelligence",
             reporting_period=f"{months[0].strftime('%B %Y')} Cohort",
-            status_text=freshness_badge,
+            status_text=sync_badge,
             status_tone="success",
         )
 
@@ -117,9 +107,10 @@ def main() -> None:
                     "Reporting Month",
                     months,
                     format_func=lambda x: pd.Timestamp(x).strftime("%B %Y"),
+                    label_visibility="collapsed",
                 )
             with f_col2:
-                selected_market = st.selectbox("Market Filter", market_names)
+                selected_market = st.selectbox("Market", market_names, label_visibility="collapsed")
 
         period_label = pd.Timestamp(selected_month).strftime("%B %Y")
 
@@ -159,7 +150,7 @@ def main() -> None:
                 badge_tone="success",
             ):
                 mkt_noi = monthly.set_index("market_name")["total_noi"].sort_values(ascending=False)
-                st.bar_chart(mkt_noi, color=CHART_COLORS["brand"])
+                st.bar_chart(mkt_noi, color=CHART_COLORS["brand"], y_label="USD")
 
         with ch2:
             with chart_card(
@@ -169,7 +160,7 @@ def main() -> None:
                 badge_tone="info",
             ):
                 mkt_occ = monthly.set_index("market_name")["occupancy_pct"].sort_values(ascending=False)
-                st.bar_chart(mkt_occ, color=CHART_COLORS["info"])
+                st.bar_chart(mkt_occ, color=CHART_COLORS["info"], y_label="%")
 
         with chart_card(
             title="Market Comparison & Rankings Table",
@@ -199,14 +190,12 @@ def main() -> None:
             )
 
     except Exception as exc:
-        render_page_header(
+        render_query_error_state(
             title="Market Intelligence",
             description="Compare residential property performance across markets.",
             domain_label="Market Intelligence",
-            status_text="Connection Issue",
-            status_tone="danger",
+            error_detail=sanitize_sql_error(exc),
         )
-        st.error(sanitize_sql_error(exc))
 
 
 if __name__ == "__main__":

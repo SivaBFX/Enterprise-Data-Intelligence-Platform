@@ -118,9 +118,24 @@ def main() -> None:
 
     render_kpi_row(
         [
-            {"label": "Awaiting my review", "value": str(len(pending_review)), "delta": None},
-            {"label": "My open submissions", "value": str(len(my_submissions)), "delta": None},
-            {"label": "Recent decisions", "value": str(len(decisions)), "delta": None},
+            {
+                "label": "Awaiting my review",
+                "value": str(len(pending_review)),
+                "note": "Current stage authority",
+                "icon": "pending_actions",
+            },
+            {
+                "label": "My open submissions",
+                "value": str(len(my_submissions)),
+                "note": "Live status until decided",
+                "icon": "outbox",
+            },
+            {
+                "label": "Recent decisions",
+                "value": str(len(decisions)),
+                "note": "Full audit trail",
+                "icon": "history",
+            },
         ]
     )
 
@@ -157,7 +172,12 @@ def main() -> None:
                 placeholder="Optional comment applied to all selected approvals...",
                 height=68,
             )
-            if st.button("Approve Selected", key="inbox_batch_approve", type="primary"):
+            if st.button(
+                "Approve Selected",
+                icon=":material/done_all:",
+                key="inbox_batch_approve",
+                type="primary",
+            ):
                 items = [selectable[label][0] for label in chosen]
                 results = process_batch_approvals(
                     auth_ctx,

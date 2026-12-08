@@ -23,11 +23,14 @@ from utils.persona_views import (
 )
 from utils.ui import (
     apply_theme,
+    gold_freshness_badge,
+    render_data_gate,
     render_empty_state,
     render_formatted_table,
     render_header,
     render_kpi_row,
     render_page_header,
+    render_query_error_state,
     render_section_header,
 )
 
@@ -60,49 +63,37 @@ def main() -> None:
             )
 
         if payload.get("error"):
-            render_page_header(
+            render_data_gate(
                 title="Property Intelligence",
                 description="Property-level occupancy, rental revenue, and NOI insights.",
                 domain_label="Property Intelligence",
                 status_text="Pending UC Access" if payload.get("permission_denied") else "Query Error",
                 status_tone="warning" if payload.get("permission_denied") else "danger",
-            )
-            render_empty_state(
-                "Unity Catalog Permission Pending" if payload.get("permission_denied") else "Unable to Load Property Data",
-                str(payload["error"]),
+                empty_title="Unity Catalog Permission Pending" if payload.get("permission_denied") else "Unable to Load Property Data",
+                empty_message=str(payload["error"]),
                 tone="warning" if payload.get("permission_denied") else "danger",
             )
-            st.stop()
 
         df = payload["df"]
         if df.empty:
-            render_page_header(
+            render_data_gate(
                 title="Property Intelligence",
                 description="Property-level occupancy, rental revenue, and NOI insights.",
                 domain_label="Property Intelligence",
                 status_text="No Records",
                 status_tone="warning",
+                empty_title="No Property Records Found",
+                empty_message=f"Table {payload['table_name']} returned zero rows.",
             )
-            render_empty_state(
-                "No Property Records Found",
-                f"Table {payload['table_name']} returned zero rows.",
-                tone="warning",
-            )
-            st.stop()
 
-        freshness = payload["freshness"]
-        freshness_badge = (
-            f"Gold Synced · {freshness['timestamp']}"
-            if freshness.get("status") == "available"
-            else "Gold Layer Connected"
-        )
+        sync_badge = gold_freshness_badge(payload["freshness"])
 
         render_page_header(
             title="Property Intelligence",
             description="Property portfolio directory, unit economics, occupancy tiers, and asset drill-downs.",
             domain_label="Portfolio Intelligence",
             reporting_period=f"{len(df):,} Properties Total",
-            status_text=freshness_badge,
+            status_text=sync_badge,
             status_tone="success",
         )
 
@@ -202,14 +193,12 @@ def main() -> None:
             )
 
     except Exception as exc:
-        render_page_header(
+        render_query_error_state(
             title="Property Intelligence",
             description="Property portfolio management and intelligence.",
             domain_label="Property Intelligence",
-            status_text="Connection Issue",
-            status_tone="danger",
+            error_detail=sanitize_sql_error(exc),
         )
-        st.error(sanitize_sql_error(exc))
 
 
 if __name__ == "__main__":

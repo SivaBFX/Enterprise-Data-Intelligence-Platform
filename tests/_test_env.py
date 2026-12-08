@@ -67,6 +67,11 @@ def install_test_stubs() -> types.ModuleType:
     st_stub.stop = lambda: (_ for _ in ()).throw(RuntimeError("st.stop"))
     st_stub.rerun = lambda: None
     st_stub.page_link = lambda page, label=None, icon=None: st_stub.captured_links.append(page)
+    st_stub.captured_popovers = []
+    st_stub.popover = lambda label, *a, **kw: (
+        st_stub.captured_popovers.append(str(label)),
+        _DummyContext(),
+    )[1]
     st_stub.spinner = lambda *a, **kw: _DummyContext()
     st_stub.expander = lambda *a, **kw: _DummyContext()
     st_stub.container = lambda **kw: _DummyContext()

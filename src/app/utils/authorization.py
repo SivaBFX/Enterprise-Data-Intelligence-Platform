@@ -38,7 +38,7 @@ PERSONAS: Tuple[PersonaSpec, ...] = (
         display_name="Portfolio Exec",
         full_title="Portfolio Executive",
         description="Portfolio KPIs, NOI margins, occupancy trajectory, and strategic market decisions",
-        icon="📊",
+        icon=":material/monitoring:",
         group_name="property_portfolio_exec",
         table_specs=(
             ("PORTFOLIO_KPIS_TABLE", "workspace.gold.gold_portfolio_kpis"),
@@ -63,7 +63,7 @@ PERSONAS: Tuple[PersonaSpec, ...] = (
         display_name="Market Ops",
         full_title="Market Operations",
         description="Regional occupancy, revenue, NOI, and OpEx dispersion across 5 markets",
-        icon="⏱️",
+        icon=":material/public:",
         group_name="property_market_ops",
         table_specs=(
             ("MARKET_MONTHLY_TABLE", "workspace.gold.gold_market_monthly"),
@@ -82,7 +82,7 @@ PERSONAS: Tuple[PersonaSpec, ...] = (
         display_name="Asset Manager",
         full_title="Asset Manager",
         description="Property-level occupancy, monthly rent/NOI performance, and asset watchlist",
-        icon="👥",
+        icon=":material/groups:",
         group_name="property_asset_manager",
         table_specs=(
             ("PROPERTY_PERFORMANCE_TABLE", "workspace.gold.gold_property_performance"),
@@ -102,7 +102,7 @@ PERSONAS: Tuple[PersonaSpec, ...] = (
         display_name="Maint & CapEx",
         full_title="Maintenance & CapEx",
         description="Work-order backlogs, completion SLAs, maintenance spend, and CapEx trends",
-        icon="🔧",
+        icon=":material/build:",
         group_name="property_maintenance_capex",
         table_specs=(
             ("MAINTENANCE_TABLE", "workspace.gold.gold_maintenance_summary"),

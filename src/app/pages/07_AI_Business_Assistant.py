@@ -60,12 +60,18 @@ def _render_genie_chat_tab(auth_ctx: AuthorizationContext) -> None:
     with st.container(border=True):
         render_section_header(title="Suggested Role-Tailored Questions", compact=True)
         tabs = st.tabs(list(question_groups.keys()))
-        for tab, (group_name, questions) in zip(tabs, question_groups.items()):
+        for group_idx, (tab, (group_name, questions)) in enumerate(
+            zip(tabs, question_groups.items())
+        ):
             with tab:
                 cols = st.columns(len(questions))
-                for col, q in zip(cols, questions):
+                for q_idx, (col, q) in enumerate(zip(cols, questions)):
                     with col:
-                        if st.button(q, key=f"genie_btn_{abs(hash(q))}", width="stretch"):
+                        if st.button(
+                            q,
+                            key=f"genie_btn_{group_idx}_{q_idx}",
+                            width="stretch",
+                        ):
                             st.session_state["genie_ws_active_q"] = q
 
         active_q = st.session_state.pop("genie_ws_active_q", None)
@@ -79,9 +85,19 @@ def _render_genie_chat_tab(auth_ctx: AuthorizationContext) -> None:
                 label_visibility="collapsed",
             )
         with ask_col:
-            ask_pressed = st.button("Ask Genie", type="primary", width="stretch")
+            ask_pressed = st.button(
+                "Ask Genie",
+                icon=":material/auto_awesome:",
+                type="primary",
+                width="stretch",
+            )
         with clear_col:
-            if st.button("New Topic", key="assistant_clear_topic_btn", width="stretch"):
+            if st.button(
+                "New Topic",
+                icon=":material/restart_alt:",
+                key="assistant_clear_topic_btn",
+                width="stretch",
+            ):
                 st.session_state["genie_ws_conversation_id"] = None
                 st.session_state["genie_ws_history"] = []
                 st.session_state["genie_ws_active_q"] = None
@@ -179,7 +195,11 @@ def _render_specialist_agents_tab(auth_ctx: AuthorizationContext) -> None:
             unsafe_allow_html=True,
         )
         sample_q = st.selectbox("Select Diagnostic Question", spec.sample_questions)
-        if st.button(f"Execute Analysis via {spec.name}", type="primary"):
+        if st.button(
+            f"Execute Analysis via {spec.name}",
+            icon=":material/play_arrow:",
+            type="primary",
+        ):
             with st.spinner("Executing deterministic SQL against authorized Unity Catalog Gold views..."):
                 res = run_agent_analysis(
                     spec.key,

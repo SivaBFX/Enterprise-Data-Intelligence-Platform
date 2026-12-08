@@ -23,11 +23,14 @@ from utils.theme import CHART_COLORS
 from utils.ui import (
     apply_theme,
     chart_card,
+    gold_freshness_badge,
+    render_data_gate,
     render_empty_state,
     render_formatted_table,
     render_header,
     render_kpi_row,
     render_page_header,
+    render_query_error_state,
     render_section_header,
 )
 
@@ -60,67 +63,66 @@ def main() -> None:
             )
 
         if payload.get("error"):
-            render_page_header(
+            render_data_gate(
                 title="Investment & CapEx",
                 description="Capital expenditure and property enhancement investments.",
                 domain_label="Investment & CapEx",
                 status_text="Pending UC Access" if payload.get("permission_denied") else "Query Error",
                 status_tone="warning" if payload.get("permission_denied") else "danger",
-            )
-            render_empty_state(
-                "Unity Catalog Permission Pending" if payload.get("permission_denied") else "Unable to Load CapEx Data",
-                str(payload["error"]),
+                empty_title="Unity Catalog Permission Pending" if payload.get("permission_denied") else "Unable to Load CapEx Data",
+                empty_message=str(payload["error"]),
                 tone="warning" if payload.get("permission_denied") else "danger",
             )
-            st.stop()
 
         df = payload["df"]
         if df.empty:
-            render_page_header(
+            render_data_gate(
                 title="Investment & CapEx",
                 description="Capital expenditure and property enhancement investments.",
                 domain_label="Investment & CapEx",
                 status_text="No Records",
                 status_tone="warning",
+                empty_title="No CapEx Records Found",
+                empty_message=f"Table {payload['table_name']} returned zero rows.",
             )
-            render_empty_state(
-                "No CapEx Records Found",
-                f"Table {payload['table_name']} returned zero rows.",
-                tone="warning",
-            )
-            st.stop()
 
-        freshness = payload["freshness"]
-        freshness_badge = (
-            f"Gold Synced · {freshness['timestamp']}"
-            if freshness.get("status") == "available"
-            else "Gold Layer Connected"
-        )
+        sync_badge = gold_freshness_badge(payload["freshness"])
 
         render_page_header(
             title="Investment & CapEx",
             description="Capital allocation command center: project distribution, category allocations, and asset value additions.",
             domain_label="Portfolio Intelligence",
             reporting_period=f"{len(df):,} Total Projects Base",
-            status_text=freshness_badge,
+            status_text=sync_badge,
             status_tone="success",
         )
 
         with st.container(border=True):
-            f1, f2, f3 = st.columns([1.6, 1.2, 1.2])
+            f1, f2, f3 = st.columns([2.2, 1.1, 1.1])
             with f1:
-                search_prop = st.text_input(
-                    "Search Property ID",
-                    placeholder="Search Property ID, e.g. PROP-025...",
-                    label_visibility="collapsed",
-                )
+                with st.form(key="capex_search_form", border=False):
+                    s_input_col, s_btn_col = st.columns([4.0, 1.3])
+                    with s_input_col:
+                        search_input = st.text_input(
+                            "Search Property ID",
+                            value=st.session_state.get("capex_search_term", ""),
+                            placeholder="Search Property ID, e.g. PROP-025...",
+                            label_visibility="collapsed",
+                        )
+                    with s_btn_col:
+                        search_submitted = st.form_submit_button(
+                            "Search", type="primary", width="stretch"
+                        )
+                    if search_submitted:
+                        st.session_state["capex_search_term"] = search_input
             with f2:
                 mkts = ["All Markets"] + sorted(df["market_name"].dropna().unique().tolist())
-                selected_market = st.selectbox("Market Filter", mkts, label_visibility="collapsed")
+                selected_market = st.selectbox("Market", mkts, label_visibility="collapsed")
             with f3:
                 cats = ["All Categories"] + sorted(df["category"].dropna().unique().tolist())
                 selected_category = st.selectbox("CapEx Category", cats, label_visibility="collapsed")
 
+        search_prop = search_input or st.session_state.get("capex_search_term", "")
         filtered = df.copy()
         if selected_market != "All Markets":
             filtered = filtered[filtered["market_name"] == selected_market]
@@ -128,6 +130,14 @@ def main() -> None:
             filtered = filtered[filtered["category"] == selected_category]
         if search_prop.strip():
             filtered = filtered[filtered["property_id"].astype(str).str.contains(search_prop.strip(), case=False, regex=False)]
+
+        if filtered.empty:
+            render_empty_state(
+                "No Records Match Selected Filters",
+                "No CapEx records found for the current search, market, and category selection. Adjust the filters to view results.",
+                tone="warning",
+            )
+            st.stop()
 
         render_section_header(
             title="Capital Investment Summary",
@@ -151,7 +161,7 @@ def main() -> None:
                 badge_tone="success",
             ):
                 cat_spend = filtered.groupby("category")["total_capex_amount"].sum().sort_values(ascending=False)
-                st.bar_chart(cat_spend, color=CHART_COLORS["brand"])
+                st.bar_chart(cat_spend, color=CHART_COLORS["brand"], y_label="USD")
 
         with cx2:
             with chart_card(
@@ -161,7 +171,7 @@ def main() -> None:
                 badge_tone="info",
             ):
                 mkt_capex = filtered.groupby("market_name")["total_capex_amount"].sum().sort_values(ascending=False)
-                st.bar_chart(mkt_capex, color=CHART_COLORS["info"])
+                st.bar_chart(mkt_capex, color=CHART_COLORS["info"], y_label="USD")
 
         render_contextual_approval_section(
             auth_ctx,
@@ -189,14 +199,12 @@ def main() -> None:
             )
 
     except Exception as exc:
-        render_page_header(
+        render_query_error_state(
             title="Investment & CapEx",
             description="Capital expenditure analytics.",
             domain_label="Investment & CapEx",
-            status_text="Connection Issue",
-            status_tone="danger",
+            error_detail=sanitize_sql_error(exc),
         )
-        st.error(sanitize_sql_error(exc))
 
 
 if __name__ == "__main__":

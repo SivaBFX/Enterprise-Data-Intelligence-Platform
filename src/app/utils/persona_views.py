@@ -10,6 +10,7 @@ import streamlit as st
 
 from utils import approval_store
 from utils.authorization import AuthorizationContext, PERSONA_BY_KEY, PersonaSpec
+from utils.cache_registry import register_cached_loader
 from utils.database import (
     coerce_numeric,
     get_table_freshness,
@@ -278,6 +279,7 @@ def sort_portfolio_months(df: pd.DataFrame) -> pd.DataFrame:
     )
 
 
+@register_cached_loader
 @st.cache_data(ttl=300, show_spinner=False)
 def load_portfolio_kpis_dataset(
     cache_scope_key: str,
@@ -316,6 +318,7 @@ def load_portfolio_kpis_dataset(
     return res
 
 
+@register_cached_loader
 @st.cache_data(ttl=300, show_spinner=False)
 def load_market_monthly_dataset(
     cache_scope_key: str,
@@ -363,6 +366,7 @@ def load_market_monthly_dataset(
     return res
 
 
+@register_cached_loader
 @st.cache_data(ttl=300, show_spinner=False)
 def load_property_performance_dataset(
     cache_scope_key: str,
@@ -386,6 +390,7 @@ def load_property_performance_dataset(
     return res
 
 
+@register_cached_loader
 @st.cache_data(ttl=300, show_spinner=False)
 def load_property_monthly_dataset(
     cache_scope_key: str,
@@ -412,6 +417,7 @@ def load_property_monthly_dataset(
     return res
 
 
+@register_cached_loader
 @st.cache_data(ttl=300, show_spinner=False)
 def load_maintenance_summary_dataset(
     cache_scope_key: str,
@@ -437,6 +443,7 @@ def load_maintenance_summary_dataset(
     return res
 
 
+@register_cached_loader
 @st.cache_data(ttl=300, show_spinner=False)
 def load_capex_summary_dataset(
     cache_scope_key: str,
@@ -556,58 +563,60 @@ def build_market_kpi_cards(
         {
             "label": "Total Properties",
             "value": f"{int(current['property_count']):,}",
-            "delta": f"{scope_label}",
-            "delta_tone": "neutral",
+            "note": f"{scope_label}",
             "caption": f"Assets in {period_label}",
-            "icon": "⌂",
+            "icon": "apartment",
         },
         {
             "label": "Weighted Occupancy",
             "value": f"{current['occupancy_pct']:.2f}%",
-            "delta": f"{occ_diff:+.2f} pts MoM" if occ_diff is not None else "Baseline",
+            "delta": f"{occ_diff:+.2f} pts MoM" if occ_diff is not None else None,
+            "note": None if occ_diff is not None else "Baseline",
             "delta_tone": (
                 "success"
                 if (occ_diff or 0) >= 0
                 else ("danger" if (occ_diff or 0) < -1 else "warning")
             ),
             "caption": f"{current['total_occupied_days']:,} / {current['total_service_days']:,} days",
-            "icon": "👥",
+            "icon": "groups",
         },
         {
             "label": "Total Rental Revenue",
             "value": f"${current['total_rental_revenue']:,.0f}",
-            "delta": f"{rev_delta:+.1f}% MoM" if rev_delta is not None else "Current Month",
+            "delta": f"{rev_delta:+.1f}% MoM" if rev_delta is not None else None,
+            "note": None if rev_delta is not None else "Current Month",
             "delta_tone": (
                 "success"
                 if (rev_delta or 0) >= 0
                 else ("danger" if (rev_delta or 0) < -5 else "warning")
             ),
             "caption": "Gross rental income",
-            "icon": "$",
+            "icon": "payments",
         },
         {
             "label": "Total OpEx",
             "value": f"${current['total_opex']:,.0f}",
-            "delta": f"{current['opex_ratio_pct']:.1f}% of revenue",
-            "delta_tone": "neutral",
+            "note": f"{current['opex_ratio_pct']:.1f}% of revenue",
             "caption": "Operating expenditures",
-            "icon": "📊",
+            "icon": "monitoring",
         },
         {
             "label": "Net Operating Income",
             "value": f"${current['total_noi']:,.0f}",
-            "delta": f"{noi_delta:+.1f}% MoM" if noi_delta is not None else "Current Month",
+            "delta": f"{noi_delta:+.1f}% MoM" if noi_delta is not None else None,
+            "note": None if noi_delta is not None else "Current Month",
             "delta_tone": "success" if (noi_delta or 0) >= 0 else "danger",
             "caption": "Rental revenue minus OpEx",
-            "icon": "📈",
+            "icon": "trending_up",
         },
         {
             "label": "NOI Margin",
             "value": f"{current['noi_margin_pct']:.1f}%",
-            "delta": f"{margin_diff:+.1f} pts MoM" if margin_diff is not None else "Baseline",
+            "delta": f"{margin_diff:+.1f} pts MoM" if margin_diff is not None else None,
+            "note": None if margin_diff is not None else "Baseline",
             "delta_tone": "success" if (margin_diff or 0) >= 0 else "warning",
             "caption": "NOI / Rental Revenue",
-            "icon": "🎯",
+            "icon": "target",
         },
     ]
 
@@ -676,10 +685,9 @@ def compute_property_kpis(
         {
             "label": "Total Properties",
             "value": f"{total_properties:,}",
-            "delta": f"{share_pct:.1f}% of portfolio",
-            "delta_tone": "neutral",
+            "note": f"{share_pct:.1f}% of portfolio",
             "caption": f"{total_portfolio_count:,} total portfolio assets",
-            "icon": "⌂",
+            "icon": "apartment",
         },
         {
             "label": "Weighted Occupancy",
@@ -687,39 +695,35 @@ def compute_property_kpis(
             "delta": "Healthy" if occupancy >= 90 else "Monitor",
             "delta_tone": "success" if occupancy >= 90 else "warning",
             "caption": f"{int(occupied_days):,} / {int(service_days):,} service days",
-            "icon": "👥",
+            "icon": "groups",
         },
         {
             "label": "Total Rental Revenue",
             "value": f"${total_revenue:,.0f}",
-            "delta": f"${(total_revenue / total_properties if total_properties else 0):,.0f} / prop",
-            "delta_tone": "info",
+            "note": f"${(total_revenue / total_properties if total_properties else 0):,.0f} / prop",
             "caption": "Cumulative rental revenue",
-            "icon": "$",
+            "icon": "payments",
         },
         {
             "label": "Total NOI",
             "value": f"${total_noi:,.0f}",
-            "delta": f"{noi_margin:.1f}% margin",
-            "delta_tone": "success" if total_noi > 0 else "danger",
+            "note": f"{noi_margin:.1f}% margin",
             "caption": "Net operating income",
-            "icon": "📈",
+            "icon": "trending_up",
         },
         {
             "label": "Avg Monthly NOI",
             "value": f"${avg_monthly_noi:,.0f}",
-            "delta": f"{avg_exp_ratio:.1f}% avg OpEx ratio",
-            "delta_tone": "neutral",
+            "note": f"{avg_exp_ratio:.1f}% avg OpEx ratio",
             "caption": "Mean monthly NOI per asset",
-            "icon": "📊",
+            "icon": "monitoring",
         },
         {
             "label": "Attention Watchlist",
             "value": f"{watchlist_count:,}",
-            "delta": f"{low_occ_count} low occ · {neg_noi_count} <=$0 NOI",
-            "delta_tone": "warning" if watchlist_count > 0 else "success",
+            "note": f"{low_occ_count} low occ · {neg_noi_count} <=$0 NOI",
             "caption": f"Occupancy < {LOW_OCCUPANCY_THRESHOLD_PCT:.0f}% or NOI <= $0",
-            "icon": "⚠️",
+            "icon": "warning",
         },
     ]
 
@@ -764,10 +768,9 @@ def build_maintenance_kpi_cards(summary: Dict[str, Any]) -> List[Dict[str, Any]]
         {
             "label": "Total Work Orders",
             "value": f"{summary['total_work_orders']:,}",
-            "delta": f"{summary['total_properties']:,} properties",
-            "delta_tone": "neutral",
+            "note": f"{summary['total_properties']:,} properties",
             "caption": "All recorded work orders",
-            "icon": "🔧",
+            "icon": "build",
         },
         {
             "label": "Open Work Orders",
@@ -775,55 +778,50 @@ def build_maintenance_kpi_cards(summary: Dict[str, Any]) -> List[Dict[str, Any]]
             "delta": "Awaiting Triage" if summary["open_orders"] > 0 else "Clear",
             "delta_tone": "warning" if summary["open_orders"] > 0 else "success",
             "caption": "Unassigned or pending review",
-            "icon": "⏱️",
+            "icon": "schedule",
         },
         {
             "label": "In-Progress Orders",
             "value": f"{summary['in_progress_orders']:,}",
-            "delta": f"{summary['active_backlog']:,} active backlog",
-            "delta_tone": "info",
+            "note": f"{summary['active_backlog']:,} active backlog",
             "caption": "Currently under repair",
-            "icon": "🔄",
+            "icon": "sync",
         },
         {
             "label": "Completed Orders",
             "value": f"{summary['completed_orders']:,}",
-            "delta": f"{summary['completion_rate_pct']:.1f}% resolution",
-            "delta_tone": "success",
+            "note": f"{summary['completion_rate_pct']:.1f}% resolution",
             "caption": "Successfully resolved",
-            "icon": "✅",
+            "icon": "check_circle",
         },
         {
             "label": "Cancelled Orders",
             "value": f"{summary['cancelled_orders']:,}",
-            "delta": "Voided / Duplicate",
-            "delta_tone": "neutral",
+            "note": "Voided / Duplicate",
             "caption": "Withdrawn work orders",
-            "icon": "🚫",
+            "icon": "block",
         },
         {
             "label": "Total Maintenance Cost",
             "value": f"${summary['total_cost']:,.0f}",
-            "delta": f"${(summary['total_cost'] / summary['total_properties'] if summary['total_properties'] else 0):,.0f} / asset",
-            "delta_tone": "neutral",
+            "note": f"${(summary['total_cost'] / summary['total_properties'] if summary['total_properties'] else 0):,.0f} / asset",
             "caption": "Cumulative repair spend",
-            "icon": "$",
+            "icon": "payments",
         },
         {
             "label": "Avg Work Order Cost",
             "value": f"${summary['avg_cost']:,.0f}",
-            "delta": "Per work order",
-            "delta_tone": "neutral",
+            "note": "Per work order",
             "caption": "Mean expenditure per ticket",
-            "icon": "📊",
+            "icon": "monitoring",
         },
         {
             "label": "Avg Completion Days",
             "value": f"{summary['weighted_completion_days']:.1f}d",
-            "delta": "SLA Benchmark",
+            "delta": "Within SLA" if summary["weighted_completion_days"] <= 7 else "Above SLA",
             "delta_tone": "success" if summary["weighted_completion_days"] <= 7 else "warning",
             "caption": "Weighted resolution time",
-            "icon": "📅",
+            "icon": "calendar_month",
         },
     ]
 
@@ -884,34 +882,30 @@ def compute_capex_kpis(filtered: pd.DataFrame) -> List[Dict[str, Any]]:
         {
             "label": "Total CapEx Invested",
             "value": f"${summary['total_investment']:,.0f}",
-            "delta": f"{summary['total_count']:,} projects",
-            "delta_tone": "neutral",
+            "note": f"{summary['total_count']:,} projects",
             "caption": "Separate from OpEx & NOI",
-            "icon": "$",
+            "icon": "payments",
         },
         {
             "label": "Investment Projects",
             "value": f"{summary['total_count']:,}",
-            "delta": f"{summary['unique_props']:,} properties",
-            "delta_tone": "info",
+            "note": f"{summary['unique_props']:,} properties",
             "caption": "Capital work authorizations",
-            "icon": "🏗️",
+            "icon": "construction",
         },
         {
             "label": "Avg Project Size",
             "value": f"${summary['weighted_avg']:,.0f}",
-            "delta": "Capitalized Spend",
-            "delta_tone": "neutral",
+            "note": "Capitalized Spend",
             "caption": "Mean investment per project",
-            "icon": "📊",
+            "icon": "monitoring",
         },
         {
             "label": "Active Markets",
             "value": f"{markets_count:,}",
-            "delta": "Multi-Market",
-            "delta_tone": "success",
+            "note": "Multi-Market",
             "caption": "Markets receiving CapEx",
-            "icon": "🌐",
+            "icon": "public",
         },
     ]
 
@@ -2021,14 +2015,15 @@ def _render_three_col_decision_brief(brief_cards: List[Dict[str, str]]) -> None:
     cols = st.columns(3)
     for col, card in zip(cols, brief_cards[:3]):
         tone_cls = card.get("tone_cls", "tone-emerald")
-        icon = card.get("icon", "📊")
+        icon = card.get("icon", "monitoring")
         title = html.escape(card.get("title", ""))
         desc = html.escape(card.get("desc", ""))
         pill_label = html.escape(card.get("pill", ""))
         href = card.get("href")
         with col:
             pill_html = (
-                f'<div><a href="{html.escape(href)}" target="_self" class="ai-decision-pill">{pill_label}</a></div>'
+                f'<div><a href="{html.escape(href)}" target="_self" class="ai-decision-pill">{pill_label}'
+                '<span class="material-symbol" aria-hidden="true">arrow_forward</span></a></div>'
                 if href
                 else f'<div><span class="ai-decision-pill">{pill_label}</span></div>'
             )
@@ -2036,7 +2031,7 @@ def _render_three_col_decision_brief(brief_cards: List[Dict[str, str]]) -> None:
                 f'<div class="ai-decision-card {tone_cls}">'
                 f'<div>'
                 f'<div class="ai-decision-header">'
-                f'<span style="font-size:1.1rem;">{icon}</span>'
+                f'<span class="material-symbol" aria-hidden="true" style="font-size:1.1rem;">{icon}</span>'
                 f'<span class="ai-decision-title">{title}</span>'
                 f'</div>'
                 f'<div class="ai-decision-desc">{desc}</div>'
@@ -2062,7 +2057,7 @@ def render_decision_inspection_drawer(
     persona = auth_ctx.active_persona
     items = list(decision_items or [])
 
-    with st.expander("🔍 Deep Decision Inspection & Supporting Gold Records"):
+    with st.expander("Deep Decision Inspection & Supporting Gold Records"):
         if not items:
             render_empty_state(
                 "No Decision Inspection Queues Active",
@@ -2478,11 +2473,11 @@ def render_persona_platform_tiles(
                 f"</div>"
                 f'<div class="ai-tile-sub">'
                 f'{period_txt} across {persona_table_count} authorized Gold {tbl_noun}</div>'
-                f'<div class="ai-tile-meta tone-success">● SQL Warehouse · OBO Auth</div>',
+                f'<div class="ai-tile-meta tone-success">SQL Warehouse · OBO Auth</div>',
                 unsafe_allow_html=True,
             )
             if "pages/08_Data_Platform_Health.py" in auth_ctx.allowed_pages:
-                st.page_link("pages/08_Data_Platform_Health.py", label="View Table Catalog →")
+                st.page_link("pages/08_Data_Platform_Health.py", label="View Table Catalog", icon=":material/arrow_forward:")
 
     with orch_c2:
         with st.container(border=True):
@@ -2496,11 +2491,11 @@ def render_persona_platform_tiles(
                 f"</div>"
                 f'<div class="ai-tile-sub">'
                 f'Natural-language Q&A + {allowed_agent_count} authorized Gold {agent_noun}</div>'
-                f'<div class="ai-tile-meta tone-info">● Databricks Genie · Active</div>',
+                f'<div class="ai-tile-meta tone-info">Databricks Genie · Active</div>',
                 unsafe_allow_html=True,
             )
             if "pages/07_AI_Business_Assistant.py" in auth_ctx.allowed_pages:
-                st.page_link("pages/07_AI_Business_Assistant.py", label="Open Specialist Agents →")
+                st.page_link("pages/07_AI_Business_Assistant.py", label="Open Specialist Agents", icon=":material/arrow_forward:")
 
     with orch_c3:
         with st.container(border=True):
@@ -2518,11 +2513,15 @@ def render_persona_platform_tiles(
                 f"</div>"
                 f'<div class="ai-tile-sub">'
                 f'Schemas, row counts & freshness for {allowed_table_count} authorized {all_tbl_noun}</div>'
-                f'<div class="ai-tile-meta">● Unity Catalog · OBO Scoped</div>',
+                f'<div class="ai-tile-meta">Unity Catalog · OBO Scoped</div>',
                 unsafe_allow_html=True,
             )
             if "pages/08_Data_Platform_Health.py" in auth_ctx.allowed_pages:
-                st.page_link("pages/08_Data_Platform_Health.py", label="Inspect Platform Health →")
+                st.page_link(
+                    "pages/08_Data_Platform_Health.py",
+                    label="Inspect Platform Health",
+                    icon=":material/monitor_heart:",
+                )
 
 
 def _render_table_access_notice(
@@ -2612,7 +2611,7 @@ def render_top_and_underperforming_properties(filtered: pd.DataFrame) -> None:
         top10 = filtered.nlargest(10, "total_noi")[
             ["property_id", "market_name", "property_type", "total_noi", "overall_occupancy_pct"]
         ].set_index("property_id")
-        st.bar_chart(top10["total_noi"], color=CHART_COLORS["brand"])
+        st.bar_chart(top10["total_noi"], color=CHART_COLORS["brand"], y_label="USD")
 
     watchlist = filtered[
         (filtered["overall_occupancy_pct"] < LOW_OCCUPANCY_THRESHOLD_PCT)
@@ -2726,7 +2725,8 @@ def render_property_drilldown_and_insights(
                                 "noi": "Monthly NOI ($)",
                                 "monthly_rent": "Scheduled Rent ($)",
                             }
-                        )
+                        ),
+                        y_label="USD",
                     )
                 with m2:
                     st.caption("Monthly Occupancy Rate (%)")
@@ -2735,6 +2735,7 @@ def render_property_drilldown_and_insights(
                             columns={"occupancy_rate_pct": "Occupancy (%)"}
                         ),
                         color=CHART_COLORS["brand"],
+                        y_label="%",
                     )
 
 
@@ -3171,34 +3172,39 @@ def render_portfolio_executive(auth_ctx: AuthorizationContext) -> None:
             {
                 "label": "Total Properties",
                 "value": f"{total_properties:,}",
-                "delta": f"{prop_delta:+d} MoM" if prev is not None and prop_delta != 0 else "Gold · Live",
+                "delta": f"{prop_delta:+d} MoM" if prev is not None and prop_delta != 0 else None,
                 "delta_tone": "success" if prop_delta >= 0 else "warning",
+                "note": None if (prev is not None and prop_delta != 0) else "Gold · Live",
                 "caption": f"Active residential assets ({latest['month_year']})",
-                "icon": "⌂",
+                "icon": "apartment",
             },
             {
                 "label": "Weighted Occupancy",
                 "value": f"{occupancy:.2f}%",
-                "delta": f"{occ_delta:+.2f} pp MoM" if occ_delta is not None else "Latest Month",
+                "icon": "percent",
+                "delta": f"{occ_delta:+.2f} pp MoM" if occ_delta is not None else None,
                 "delta_tone": "success" if (occ_delta is None or occ_delta >= 0) else "warning",
+                "note": None if occ_delta is not None else "Latest Month",
                 "caption": f"{int(latest['total_occupied_days']):,} / {int(latest['total_service_days']):,} service days",
-                "icon": "👥",
+                "icon": "groups",
             },
             {
                 "label": "Rental Revenue",
                 "value": f"${latest_revenue:,.0f}",
-                "delta": f"{rev_delta:+.1f}% MoM" if rev_delta is not None else "Latest Month",
+                "delta": f"{rev_delta:+.1f}% MoM" if rev_delta is not None else None,
                 "delta_tone": "success" if (rev_delta is None or rev_delta >= 0) else "warning",
+                "note": None if rev_delta is not None else "Latest Month",
                 "caption": f"12M cumulative: ${cum_revenue:,.0f}",
-                "icon": "$",
+                "icon": "payments",
             },
             {
                 "label": "Net Operating Income",
                 "value": f"${latest_noi:,.0f}",
-                "delta": f"{noi_delta:+.1f}% MoM" if noi_delta is not None else "Latest Month",
+                "delta": f"{noi_delta:+.1f}% MoM" if noi_delta is not None else None,
                 "delta_tone": "success" if (noi_delta is None or noi_delta >= 0) else "danger",
+                "note": None if noi_delta is not None else "Latest Month",
                 "caption": f"Operating margin: {noi_margin:.1f}%",
-                "icon": "📈",
+                "icon": "trending_up",
             },
         ]
     )
@@ -3212,26 +3218,26 @@ def render_portfolio_executive(auth_ctx: AuthorizationContext) -> None:
         brief_cards = [
             {
                 "tone_cls": "tone-emerald",
-                "icon": "📊",
+                "icon": "monitoring",
                 "title": f"NOI Leader: {top_noi_mkt['market_name']}",
                 "desc": f"${top_noi_mkt['total_noi']:,.0f} NOI at {top_noi_mkt['occupancy_pct']:.2f}% occupancy.",
-                "pill": "Market Intelligence →",
+                "pill": "Market Intelligence",
                 "href": "Market_Intelligence",
             },
             {
                 "tone_cls": "tone-orange",
-                "icon": "⚠️",
+                "icon": "warning",
                 "title": f"OpEx Pressure: {high_opex_mkt['market_name']}",
                 "desc": f"{high_opex_mkt['expense_ratio_pct']:.1f}% expense ratio ({len(attention_markets)} markets flagged).",
-                "pill": "Review Markets →",
+                "pill": "Review Markets",
                 "href": "Market_Intelligence",
             },
             {
                 "tone_cls": "tone-blue",
-                "icon": "🏛️",
+                "icon": "account_balance",
                 "title": f"Occupancy Watch: {low_occ_mkt['market_name']}",
                 "desc": f"Lowest market occupancy at {low_occ_mkt['occupancy_pct']:.2f}% vs {occupancy:.2f}% portfolio.",
-                "pill": "Performance Analytics →",
+                "pill": "Performance Analytics",
                 "href": "Performance_Analytics",
             },
         ]
@@ -3239,22 +3245,22 @@ def render_portfolio_executive(auth_ctx: AuthorizationContext) -> None:
         brief_cards = [
             {
                 "tone_cls": "tone-emerald",
-                "icon": "📊",
+                "icon": "monitoring",
                 "title": "Portfolio Operating Margin",
                 "desc": f"Latest NOI margin stands at {noi_margin:.1f}% on ${latest_revenue:,.0f} revenue.",
-                "pill": "Performance Analytics →",
+                "pill": "Performance Analytics",
                 "href": "Performance_Analytics",
             },
             {
                 "tone_cls": "tone-orange",
-                "icon": "⚠️",
+                "icon": "warning",
                 "title": "Occupancy Baseline",
                 "desc": f"Weighted occupancy is {occupancy:.2f}% across {total_properties:,} properties.",
                 "pill": "Portfolio Trend",
             },
             {
                 "tone_cls": "tone-blue",
-                "icon": "🏛️",
+                "icon": "account_balance",
                 "title": "12M Cumulative Revenue",
                 "desc": f"Portfolio generated ${cum_revenue:,.0f} over {len(portfolio_df)} reporting months.",
                 "pill": "Gold Verified",
@@ -3288,7 +3294,8 @@ def render_portfolio_executive(auth_ctx: AuthorizationContext) -> None:
                         "total_rental_revenue": "Rental Revenue ($)",
                         "total_noi": "Net Operating Income ($)",
                     }
-                )
+                ),
+                y_label="USD",
             )
     with c_right:
         avg_occ = float(portfolio_df["occupancy_pct"].mean())
@@ -3303,6 +3310,7 @@ def render_portfolio_executive(auth_ctx: AuthorizationContext) -> None:
                     columns={"occupancy_pct": "Weighted Occupancy (%)"}
                 ),
                 color=CHART_COLORS["brand"],
+                y_label="%",
             )
 
     if not latest_markets.empty:
@@ -3347,6 +3355,7 @@ def render_portfolio_executive(auth_ctx: AuthorizationContext) -> None:
                     .set_index("market_name")[["total_noi"]]
                     .rename(columns={"total_noi": "Net Operating Income ($)"}),
                     color=CHART_COLORS["brand"],
+                    y_label="USD",
                 )
 
     i_col, r_col = st.columns([1.15, 0.85])
@@ -3426,7 +3435,7 @@ def render_market_operations(auth_ctx: AuthorizationContext) -> None:
             )
         with f2:
             selected_market = st.selectbox(
-                "Market Filter", market_names, key="mkt_ops_market"
+                "Market", market_names, key="mkt_ops_market"
             )
 
     period_label = pd.Timestamp(selected_month).strftime("%B %Y")
@@ -3494,24 +3503,24 @@ def render_market_operations(auth_ctx: AuthorizationContext) -> None:
             [
                 {
                     "tone_cls": "tone-orange",
-                    "icon": "📉",
+                    "icon": "trending_down",
                     "title": f"Occupancy Gap: {low_occ_row['market_name']}",
                     "desc": f"{low_occ_row['occupancy_pct']:.2f}% occupancy vs {avg_occ:.2f}% market avg.",
                     "pill": "Action: Leasing Push",
                 },
                 {
                     "tone_cls": "tone-blue",
-                    "icon": "💸",
+                    "icon": "payments",
                     "title": f"OpEx Spike: {high_opex_row['market_name']}",
                     "desc": f"{high_opex_row['opex_ratio_pct']:.1f}% OpEx/Rev (${high_opex_row['total_opex']:,.0f}).",
                     "pill": f"{len(underperforming)} Markets Flagged",
                 },
                 {
                     "tone_cls": "tone-emerald",
-                    "icon": "🏆",
+                    "icon": "emoji_events",
                     "title": f"Benchmark Leader: {top_noi_row['market_name']}",
                     "desc": f"${top_noi_row['total_noi']:,.0f} NOI ({top_noi_row['noi_margin_pct']:.1f}% margin).",
-                    "pill": "Market Intelligence →",
+                    "pill": "Market Intelligence",
                     "href": "Market_Intelligence",
                 },
             ]
@@ -3538,6 +3547,7 @@ def render_market_operations(auth_ctx: AuthorizationContext) -> None:
             st.bar_chart(
                 monthly.set_index("market_name")["occupancy_pct"].sort_values(ascending=False),
                 color=CHART_COLORS["info"],
+                y_label="%",
             )
     with ch2:
         with chart_card(
@@ -3556,7 +3566,7 @@ def render_market_operations(auth_ctx: AuthorizationContext) -> None:
                     }
                 )
             )
-            st.bar_chart(comp_df)
+            st.bar_chart(comp_df, y_label="USD")
 
     with chart_card(
         title="Market Operational Scorecard",
@@ -3747,30 +3757,30 @@ def render_asset_manager(auth_ctx: AuthorizationContext) -> None:
         [
             {
                 "tone_cls": "tone-orange",
-                "icon": "📉",
+                "icon": "trending_down",
                 "title": f"{len(low_occ_df)} Low-Occupancy Assets",
                 "desc": f"Properties below {LOW_OCCUPANCY_THRESHOLD_PCT:.0f}% occupancy threshold.",
-                "pill": "Property Intelligence →",
+                "pill": "Property Intelligence",
                 "href": "Property_Intelligence",
             },
             {
                 "tone_cls": "tone-blue",
-                "icon": "⚠️",
+                "icon": "warning",
                 "title": f"{len(neg_noi_df)} Non-Positive NOI Assets",
                 "desc": (
                     f"Assets with cumulative NOI <= $0 requiring OpEx/rent audit."
                     if not neg_noi_df.empty
                     else f"Lowest NOI asset: {filtered.nsmallest(1, 'total_noi').iloc[0]['property_id']}."
                 ),
-                "pill": "Review Watchlist →",
+                "pill": "Review Watchlist",
                 "href": "Property_Intelligence",
             },
             {
                 "tone_cls": "tone-emerald",
-                "icon": "🏆",
+                "icon": "emoji_events",
                 "title": f"Top Asset: {top_prop['property_id']}",
                 "desc": f"${top_prop['total_noi']:,.0f} total NOI in {top_prop['market_name']} ({top_prop['overall_occupancy_pct']:.1f}% occ).",
-                "pill": "Inspect Asset →",
+                "pill": "Inspect Asset",
                 "href": "Property_Intelligence",
             },
         ]
@@ -3820,7 +3830,8 @@ def render_asset_manager(auth_ctx: AuthorizationContext) -> None:
                     st.line_chart(
                         idx_m[["rental_revenue", "noi"]].rename(
                             columns={"rental_revenue": "Revenue ($)", "noi": "NOI ($)"}
-                        )
+                        ),
+                        y_label="USD",
                     )
             with mc2:
                 with chart_card(
@@ -3831,7 +3842,8 @@ def render_asset_manager(auth_ctx: AuthorizationContext) -> None:
                         idx_m[["avg_monthly_rent"]].rename(
                             columns={"avg_monthly_rent": "Avg Monthly Rent ($)"}
                         ),
-                        color=CHART_COLORS["info"],
+                        color=CHART_COLORS["brand"],
+                        y_label="USD",
                     )
 
     render_property_drilldown_and_insights(
@@ -3889,7 +3901,7 @@ def render_maintenance_capex(auth_ctx: AuthorizationContext) -> None:
             )
         with f2:
             selected_market = st.selectbox(
-                "Market Filter",
+                "Market",
                 market_options,
                 key="maint_capex_market",
                 label_visibility="collapsed",
@@ -3956,34 +3968,31 @@ def render_maintenance_capex(auth_ctx: AuthorizationContext) -> None:
         {
             "label": "Total Work Orders",
             "value": f"{maint_summary['total_work_orders']:,}",
-            "delta": f"{maint_summary['completed_orders']:,} completed",
-            "delta_tone": "success",
+            "note": f"{maint_summary['completed_orders']:,} completed",
             "caption": f"{maint_summary['completion_rate_pct']:.1f}% resolution rate",
-            "icon": "🔧",
+            "icon": "build",
         },
         {
             "label": "Pending Backlog",
             "value": f"{maint_summary['active_backlog']:,}",
-            "delta": f"{maint_summary['open_orders']:,} open · {maint_summary['in_progress_orders']:,} active",
-            "delta_tone": "warning" if maint_summary["active_backlog"] > 0 else "success",
+            "note": f"{maint_summary['open_orders']:,} open · {maint_summary['in_progress_orders']:,} active",
             "caption": "Open + In-Progress orders",
-            "icon": "⏱️",
+            "icon": "schedule",
         },
         {
             "label": "Avg Completion Days",
             "value": f"{maint_summary['weighted_completion_days']:.1f}d",
-            "delta": "Completed Only",
+            "delta": "Within SLA" if maint_summary["weighted_completion_days"] <= 7 else "Above SLA",
             "delta_tone": "success" if maint_summary["weighted_completion_days"] <= 7 else "warning",
             "caption": "Weighted by completed orders",
-            "icon": "📅",
+            "icon": "calendar_month",
         },
         {
             "label": "CapEx Invested",
             "value": f"${capex_summary['total_investment']:,.0f}",
-            "delta": f"{capex_summary['total_count']:,} projects",
-            "delta_tone": "info",
+            "note": f"{capex_summary['total_count']:,} projects",
             "caption": "Separate from OpEx & Maint",
-            "icon": "🏗️",
+            "icon": "construction",
         },
     ]
     render_kpi_row(combined_cards)
@@ -3992,26 +4001,26 @@ def render_maintenance_capex(auth_ctx: AuthorizationContext) -> None:
         [
             {
                 "tone_cls": "tone-orange",
-                "icon": "🔧",
+                "icon": "build",
                 "title": f"{maint_summary['active_backlog']:,} Pending Work Orders",
                 "desc": f"{maint_summary['open_orders']:,} open + {maint_summary['in_progress_orders']:,} in-progress across {maint_summary['total_properties']:,} assets.",
-                "pill": "Maintenance Queue →",
+                "pill": "Maintenance Queue",
                 "href": "Maintenance_Intelligence",
             },
             {
                 "tone_cls": "tone-blue",
-                "icon": "⏱️",
+                "icon": "schedule",
                 "title": f"Completion SLA: {maint_summary['weighted_completion_days']:.1f} Days",
                 "desc": f"Total maintenance repair spend: ${maint_summary['total_cost']:,.0f} (separate from OpEx).",
-                "pill": "Inspect SLA →",
+                "pill": "Inspect SLA",
                 "href": "Maintenance_Intelligence",
             },
             {
                 "tone_cls": "tone-emerald",
-                "icon": "🏗️",
+                "icon": "construction",
                 "title": f"CapEx: ${capex_summary['total_investment']:,.0f}",
                 "desc": f"Across {capex_summary['total_count']:,} capital investments on {capex_summary['unique_props']:,} properties.",
-                "pill": "Investment & CapEx →",
+                "pill": "Investment & CapEx",
                 "href": "Investment_CapEx",
             },
         ]
@@ -4037,6 +4046,7 @@ def render_maintenance_capex(auth_ctx: AuthorizationContext) -> None:
                     .sum()
                     .sort_values(ascending=False),
                     color=CHART_COLORS["brand"],
+                    y_label="USD",
                 )
         with m_c2:
             with chart_card(
@@ -4048,6 +4058,7 @@ def render_maintenance_capex(auth_ctx: AuthorizationContext) -> None:
                     .sum()
                     .sort_values(ascending=False),
                     color=CHART_COLORS["info"],
+                    y_label="Work Orders",
                 )
 
         attention_props = filtered_maint.sort_values(
@@ -4094,7 +4105,7 @@ def render_maintenance_capex(auth_ctx: AuthorizationContext) -> None:
                     .sort_values("capex_month")
                     .set_index("capex_month")
                 )
-                st.line_chart(trend_c["total_capex_amount"], color=CHART_COLORS["brand"])
+                st.line_chart(trend_c["total_capex_amount"], color=CHART_COLORS["brand"], y_label="USD")
         with cx2:
             with chart_card(
                 title="CapEx by Improvement Category ($)",
@@ -4105,6 +4116,7 @@ def render_maintenance_capex(auth_ctx: AuthorizationContext) -> None:
                     .sum()
                     .sort_values(ascending=False),
                     color=CHART_COLORS["info"],
+                    y_label="USD",
                 )
 
     _render_dataset_registry_card(

@@ -20,6 +20,7 @@ from utils.theme import CHART_COLORS
 from utils.ui import (
     apply_theme,
     chart_card,
+    gold_freshness_badge,
     render_empty_state,
     render_formatted_table,
     render_header,
@@ -50,18 +51,16 @@ def _build_performance_kpi_cards(port_df: pd.DataFrame) -> List[Dict[str, Any]]:
         {
             "label": "Cumulative Rental Revenue",
             "value": f"${total_rev:,.0f}",
-            "delta": f"{len(port_df):,} Reporting Months",
-            "delta_tone": "info",
+            "note": f"{len(port_df):,} Reporting Months",
             "caption": "Aggregate rental income across cohort",
-            "icon": "$",
+            "icon": "payments",
         },
         {
             "label": "Cumulative Net Operating Income",
             "value": f"${total_noi:,.0f}",
-            "delta": f"{overall_margin:.1f}% Margin",
-            "delta_tone": "success" if overall_margin >= 60 else "neutral",
+            "note": f"{overall_margin:.1f}% Margin",
             "caption": "Gross revenue minus operating expenses",
-            "icon": "📈",
+            "icon": "trending_up",
         },
         {
             "label": "Cohort Weighted Occupancy",
@@ -69,15 +68,14 @@ def _build_performance_kpi_cards(port_df: pd.DataFrame) -> List[Dict[str, Any]]:
             "delta": "Above Target" if weighted_occ >= 90 else "Monitor",
             "delta_tone": "success" if weighted_occ >= 90 else "warning",
             "caption": f"{int(total_occ_days):,} occupied / {int(total_svc_days):,} service days",
-            "icon": "👥",
+            "icon": "groups",
         },
         {
             "label": "Active Portfolio Assets",
             "value": f"{latest_props:,}",
-            "delta": "Stabilized Base",
-            "delta_tone": "neutral",
+            "note": "Stabilized Base",
             "caption": "Residential units under active management",
-            "icon": "⌂",
+            "icon": "apartment",
         },
     ]
 
@@ -154,18 +152,14 @@ def main() -> None:
                     st.page_link("pages/08_Data_Platform_Health.py", label="Inspect Unity Catalog Health", icon=":material/health_and_safety:")
             return
 
-        freshness_badge = (
-            f"Gold Synced · {freshness['timestamp']}"
-            if freshness.get("status") == "available"
-            else "Gold Layer Connected"
-        )
+        sync_badge = gold_freshness_badge(freshness)
 
         render_page_header(
             title="Performance Analytics",
             description="Longitudinal trend analysis: monthly revenue trajectory, NOI margins, and regional performance dispersion.",
             domain_label="Analytics & AI",
             reporting_period=f"{len(port_df):,} Reporting Months",
-            status_text=freshness_badge,
+            status_text=sync_badge,
             status_tone="success",
         )
 
@@ -191,7 +185,7 @@ def main() -> None:
                     "total_noi": "NOI ($)",
                     "calculated_opex": "OpEx ($)",
                 })
-                st.line_chart(display_chart)
+                st.line_chart(display_chart, y_label="USD")
 
         with c_right:
             avg_occ = float(sorted_port["occupancy_pct"].mean()) if "occupancy_pct" in sorted_port.columns else 0.0
@@ -202,7 +196,7 @@ def main() -> None:
                 badge_tone="success" if avg_occ >= 90 else "warning",
             ):
                 occ_chart = sorted_port[["occupancy_pct"]].rename(columns={"occupancy_pct": "Occupancy (%)"})
-                st.line_chart(occ_chart, color=CHART_COLORS["brand"])
+                st.line_chart(occ_chart, color=CHART_COLORS["brand"], y_label="%")
 
         if not mkt_df.empty:
             render_section_header(
@@ -218,7 +212,7 @@ def main() -> None:
                     badge_tone="info",
                 ):
                     mkt_rev = mkt_df.groupby("market_name")["total_rental_revenue"].sum().sort_values(ascending=False)
-                    st.bar_chart(mkt_rev, color=CHART_COLORS["info"])
+                    st.bar_chart(mkt_rev, color=CHART_COLORS["brand"], y_label="USD")
 
             with col_m2:
                 with chart_card(
@@ -228,7 +222,7 @@ def main() -> None:
                     badge_tone="success",
                 ):
                     mkt_noi = mkt_df.groupby("market_name")["noi_margin_pct"].mean().sort_values(ascending=False)
-                    st.bar_chart(mkt_noi, color=CHART_COLORS["brand"])
+                    st.bar_chart(mkt_noi, color=CHART_COLORS["info"], y_label="%")
 
         render_section_header(
             title="Portfolio Performance Insights",

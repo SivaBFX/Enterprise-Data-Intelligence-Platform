@@ -104,9 +104,11 @@ def _render_authorized_hero_and_personas(
     elif len(authorized) == 1:
         st.caption("Authorized perspective · bound to your Databricks group")
         single = authorized[0]
+        icon_name = single.icon.removeprefix(":material/").removesuffix(":")
         st.markdown(
             f'<div class="ai-persona-mint-token" style="margin-top:4px;">'
-            f'<span>{single.icon}</span><span>{html.escape(single.full_title)}</span>'
+            f'<span class="material-symbol" aria-hidden="true">{html.escape(icon_name)}</span>'
+            f'<span>{html.escape(single.full_title)}</span>'
             f'<span style="opacity:0.75;font-weight:500;">({html.escape(single.group_name)})</span>'
             f'</div>',
             unsafe_allow_html=True,
@@ -136,14 +138,14 @@ def render_genie_bar(
             question_text = st.text_input(
                 "Ask a business question",
                 key="genie_question_input",
-                placeholder=f'✦ Ask Genie ({scope_subject}), e.g. "{suggested[0]}"',
+                placeholder=f'Ask Genie about {scope_subject} — e.g. "{suggested[0]}"',
                 label_visibility="collapsed",
             )
         with ask_col:
-            if st.button("✦ Ask Genie", type="primary", width="stretch"):
+            if st.button("Ask Genie", icon=":material/auto_awesome:", type="primary", width="stretch"):
                 triggered_question = question_text
         with clear_col:
-            if st.button("↻ New Topic", key="home_clear_topic_btn", width="stretch"):
+            if st.button("New Topic", icon=":material/restart_alt:", key="home_clear_topic_btn", width="stretch"):
                 st.session_state["genie_conversation_id"] = None
                 st.session_state["genie_last_response"] = None
                 st.session_state["genie_question_input"] = ""
@@ -153,7 +155,8 @@ def render_genie_bar(
             if allowed_pages and assistant_path in allowed_pages:
                 st.page_link(
                     assistant_path,
-                    label="Full AI Assistant →",
+                    label="Full AI Assistant",
+                    icon=":material/arrow_forward:",
                 )
 
         sq_label_col, sq_1, sq_2, sq_3, sq_4 = st.columns([1.3, 1.85, 1.85, 1.95, 1.95])

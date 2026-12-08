@@ -1617,6 +1617,7 @@ def _render_approval_card(
         with c1:
             if st.button(
                 "Approve",
+                icon=":material/check:",
                 key=f"approval_btn_approve_{domain}_{req_id}",
                 type="primary",
                 disabled=is_terminal or not can_approve,
@@ -1627,6 +1628,7 @@ def _render_approval_card(
         with c2:
             if st.button(
                 "Reject",
+                icon=":material/close:",
                 key=f"approval_btn_reject_{domain}_{req_id}",
                 type="secondary",
                 disabled=is_terminal or not can_reject,
@@ -1639,6 +1641,7 @@ def _render_approval_card(
             if can_resubmit:
                 if st.button(
                     "Resubmit Revised Proposal",
+                    icon=":material/refresh:",
                     key=f"approval_btn_resubmit_{domain}_{req_id}",
                     type="secondary",
                     width="stretch",
@@ -1647,6 +1650,7 @@ def _render_approval_card(
         else:
             if st.button(
                 "Request Changes",
+                icon=":material/edit_note:",
                 key=f"approval_btn_changes_{domain}_{req_id}",
                 type="secondary",
                 disabled=is_terminal or not can_request_changes,
@@ -1657,6 +1661,7 @@ def _render_approval_card(
         if can_withdraw and not is_terminal:
             if st.button(
                 "Withdraw Request",
+                icon=":material/undo:",
                 key=f"approval_btn_withdraw_{domain}_{req_id}",
                 type="secondary",
                 width="stretch",
@@ -1675,6 +1680,7 @@ def _render_approval_card(
                 )
                 if st.button(
                     "Confirm Delegation",
+                    icon=":material/supervisor_account:",
                     key=f"approval_btn_delegate_{domain}_{req_id}",
                     type="secondary",
                     width="stretch",
@@ -1783,7 +1789,12 @@ def _render_submission_expander(
             height=72,
         )
 
-        if st.button("Submit Request for Approval", key=f"sub_submit_{domain}", type="primary"):
+        if st.button(
+            "Submit Request for Approval",
+            icon=":material/send:",
+            key=f"sub_submit_{domain}",
+            type="primary",
+        ):
             try:
                 created = create_submitted_request(
                     auth_ctx,
