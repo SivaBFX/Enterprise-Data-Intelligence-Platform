@@ -14,6 +14,7 @@ from typing import Dict
 # ---------------------------------------------------------------------------
 TOKENS: Dict[str, str] = {
     # Brand
+<<<<<<< HEAD
     "brand": "#0F9D83",
     "brand-hover": "#0C806A",
     "brand-soft": "#E6F7F3",
@@ -25,12 +26,23 @@ TOKENS: Dict[str, str] = {
     "body": "#3D4C63",
     "secondary": "#5B6B7F",
     "muted": "#5F6E82",
+=======
+    "brand": "#FF3621",
+    "brand-hover": "#E64B35",
+    "brand-soft": "#FFF0EC",
+    "brand-border": "#FFC4B5",
+    # Ink & text
+    "ink": "#202124",
+    "body": "#41464D",
+    "secondary": "#676D75",
+    "muted": "#8A9098",
+>>>>>>> origin/dev
     # Surfaces & structure
-    "canvas": "#F6F8FB",
+    "canvas": "#F6F7F8",
     "surface": "#FFFFFF",
     "surface-subtle": "#F8FAFC",
-    "border": "#E4E9F0",
-    "border-strong": "#CDD6E1",
+    "border": "#E5E7EB",
+    "border-strong": "#CDD1D7",
     # Semantic (single source for ui.TONE_STYLES)
     "success": "#15803D",
     "warning": "#D97706",
@@ -52,6 +64,14 @@ TOKENS: Dict[str, str] = {
     "neutral-border": "#E2E8F0",
     "neutral-text": "#475569",
     "neutral-dot": "#64748B",
+<<<<<<< HEAD
+=======
+    # Sidebar skyline art accents (decorative footer graphic)
+    "skyline-fill": "#3A2A27",
+    "skyline-highlight": "#5A3029",
+    "skyline-stroke": "#FF7158",
+    "skyline-dot": "#FF9A86",
+>>>>>>> origin/dev
     # Elevation (subtle by design — no dramatic shadows)
     "shadow-card": "0 1px 2px rgba(22, 35, 58, 0.05)",
     "shadow-lift": "0 6px 18px rgba(22, 35, 58, 0.08)",
@@ -1042,19 +1062,3 @@ div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] > div[data-te
         transition: none !important;
         animation: none !important;
         scroll-behavior: auto !important;
-    }
-}
-"""
-
-
-def get_theme_css() -> str:
-    """Return the full ``<style>`` payload injected by ``ui.apply_theme``."""
-    return (
-        "<style>\n"
-        "@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');\n"
-        "@import url('https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,400,0,0&display=block');\n\n"
-        + _tokens_css()
-        + "\n"
-        + _BASE_CSS
-        + "\n</style>"
-    )

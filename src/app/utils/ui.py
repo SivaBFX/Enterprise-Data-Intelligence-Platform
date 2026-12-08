@@ -178,15 +178,16 @@ def render_sidebar(
     active_page: str = "Executive Overview",
     allowed_pages: Optional[Collection[str]] = None,
 ) -> None:
-    """Render the minimal light enterprise sidebar navigation, optionally filtered by role."""
+    """Render the searchable workspace sidebar without exposing unauthorized pages."""
     allowed_set = set(allowed_pages) if allowed_pages is not None else None
     with st.sidebar:
         _render_html(
             '<div class="saas-sidebar-brand">'
             '<div class="saas-brand-icon">'
-            f'<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="{TOKENS["surface"]}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">'
-            '<path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>'
-            '<polyline points="9 22 9 12 15 12 15 22"></polyline>'
+            f'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="{TOKENS["surface"]}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">'
+            '<path d="M5 5.5h8.2a6.5 6.5 0 1 1 0 13H5"></path>'
+            '<path d="M5 10h7.4"></path>'
+            '<path d="M5 14.5h7.4"></path>'
             '</svg>'
             '</div>'
             '<div>'
@@ -196,14 +197,25 @@ def render_sidebar(
             '</div>'
         )
 
+        search_query = st.text_input(
+            "Search pages",
+            key="workspace_nav_search",
+            placeholder="Search pages",
+            label_visibility="collapsed",
+        ).strip().casefold()
+
+        any_match = False
         for group in SIDEBAR_NAV_GROUPS:
             visible_items = (
                 [item for item in group["items"] if item[1] in allowed_set]
                 if allowed_set is not None
                 else list(group["items"])
             )
+            if search_query:
+                visible_items = [item for item in visible_items if search_query in item[0].casefold()]
             if not visible_items:
                 continue
+            any_match = True
             _render_html(f'<div class="saas-nav-group-label">{_escape(group["group"])}</div>')
             for label, path, icon in visible_items:
                 if _page_exists(path):
@@ -213,13 +225,24 @@ def render_sidebar(
                         '<div class="ai-nav-pill-planned">'
                         f'<span>{_escape(label)}</span>'
                         '<span class="ai-nav-soon-tag">Planned</span>'
-                        f'</div>'
+                        '</div>'
                     )
+        if search_query and not any_match:
+            _render_html('<div class="dbx-nav-empty">No matching pages</div>')
 
         _render_html(
+<<<<<<< HEAD
             '<div class="ai-sidebar-foot">'
             '<span>EDIP Platform</span>'
             f'<span>v{APP_VERSION}</span>'
+=======
+            '<div class="saas-sidebar-footer">'
+            '<div class="dbx-footer-accent"></div>'
+            '<div class="saas-sidebar-tagline">'
+            '<div>Smarter Insights.</div>'
+            '<div>Greater Impact.</div>'
+            '</div>'
+>>>>>>> origin/dev
             '</div>'
         )
 
@@ -233,8 +256,9 @@ def render_top_navigation(
     user_display: Optional[str] = None,
     active_role_label: Optional[str] = None,
 ) -> None:
-    """Render the crisp minimal SaaS top navigation bar with breadcrumbs and utility controls."""
+    """Render the product workspace bar with page path, refresh, and user context."""
     crumbs = breadcrumbs or ["Residential Property Intelligence", current_page]
+<<<<<<< HEAD
     crumbs_html = " ".join(
         (
             f'<span class="ai-crumb-current">{_escape(c)}</span>'
@@ -257,10 +281,36 @@ def render_top_navigation(
         left_col, right_col = st.columns([2.55, 1.45])
         with left_col:
             _render_html(f'<div class="ai-breadcrumb">{home_svg} {crumbs_html}</div>')
+=======
+    crumbs_html = " <span class='dbx-crumb-separator'>›</span> ".join(
+        f"<span class='dbx-crumb-current'>{_escape(c)}</span>" if i == len(crumbs) - 1
+        else f"<span class='dbx-crumb-workspace'>{_escape(c)}</span>"
+        for i, c in enumerate(crumbs)
+    )
+
+    with st.container(key="databricks_workspace_topbar"):
+        left_col, right_col = st.columns([2.4, 1.0])
+        with left_col:
+            _render_html(
+                '<div class="dbx-topbar-brand">'
+                '<span class="dbx-brand-mark" aria-hidden="true">'
+                '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">'
+                '<path d="M5 5.5h8.2a6.5 6.5 0 1 1 0 13H5" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>'
+                '<path d="M5 10h7.4" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>'
+                '<path d="M5 14.5h7.4" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>'
+                '</svg>'
+                '</span>'
+                '<span class="dbx-topbar-app-name">Property Intelligence</span>'
+                '<span class="dbx-topbar-divider"></span>'
+                f'<span class="dbx-topbar-breadcrumbs">{crumbs_html}</span>'
+                '</div>'
+            )
+>>>>>>> origin/dev
         with right_col:
-            r1, r2 = st.columns([2.3, 0.7])
-            with r1:
+            status_col, user_col = st.columns([2.8, 0.7])
+            with status_col:
                 safe_key = "".join(ch if ch.isalnum() else "_" for ch in current_page)
+<<<<<<< HEAD
                 if st.button(
                     "Refresh",
                     icon=":material/sync:",
@@ -269,9 +319,16 @@ def render_top_navigation(
                     help=status_text or "Reload the latest Gold data",
                 ):
                     clear_data_caches()
+=======
+                sync_label = f"● {status_text}  ↻" if status_text else "● Live Sync  ↻"
+                if st.button(sync_label, key=f"top_sync_{safe_key}", width="stretch"):
+                    if hasattr(st, "cache_data") and hasattr(st.cache_data, "clear"):
+                        st.cache_data.clear()
+>>>>>>> origin/dev
                     st.rerun()
-            with r2:
+            with user_col:
                 tooltip_parts = [p for p in (user_display, active_role_label) if p]
+<<<<<<< HEAD
                 popover_fn = getattr(st, "popover", None)
                 if popover_fn is not None:
                     with popover_fn(
@@ -300,6 +357,19 @@ def render_top_navigation(
                     )
 
     _render_html('<div class="ai-topbar-spacer"></div>')
+=======
+                tooltip_attr = (
+                    f' title="{_escape(" · ".join(tooltip_parts))}"'
+                    if tooltip_parts
+                    else ""
+                )
+                _render_html(
+                    f'<div class="dbx-topbar-user"><div class="top-nav-avatar"{tooltip_attr}>'
+                    f'{_escape(user_initials)}<span class="top-nav-avatar-chevron">⌄</span>'
+                    '</div></div>'
+                )
+
+>>>>>>> origin/dev
 
 
 def render_alert_panel(
@@ -579,99 +649,4 @@ def render_insight_card(
         f'<div class="ai-insight-title">{_escape(title)}</div>'
         f"{tag_html}"
         "</div>"
-        f'<div class="ai-insight-body">{_escape(body)}</div>'
-        "</div>"
-    )
-
-
-def render_empty_state(title: str, message: str, tone: str = "neutral") -> None:
-    """Render an accessible empty or informational state panel."""
-    badge_html = status_badge_html("Notice", tone=tone)
-    _render_html(
-        '<div class="ai-empty-state">'
-        f'<div style="margin-bottom:0.45rem;">{badge_html}</div>'
-        f'<div class="ai-empty-title">{_escape(title)}</div>'
-        f'<div class="ai-empty-msg">{_escape(message)}</div>'
-        "</div>"
-    )
-
-
-def render_data_gate(
-    *,
-    title: str,
-    description: str,
-    domain_label: str,
-    status_text: str,
-    status_tone: str,
-    empty_title: str,
-    empty_message: str,
-    tone: str = "warning",
-) -> None:
-    """Render the shared data-unavailable gate for domain pages, then stop the page.
-
-    Used for query errors, permission-pending payloads, and zero-row datasets so
-    every page presents these states with identical structure and copy.
-    """
-    render_page_header(
-        title=title,
-        description=description,
-        domain_label=domain_label,
-        status_text=status_text,
-        status_tone=status_tone,
-    )
-    render_empty_state(empty_title, empty_message, tone=tone)
-    st.stop()
-
-
-def render_query_error_state(
-    *,
-    title: str,
-    description: str,
-    domain_label: str,
-    error_detail: str,
-) -> None:
-    """Render the shared connection-issue fallback for domain page exception handlers."""
-    render_page_header(
-        title=title,
-        description=description,
-        domain_label=domain_label,
-        status_text="Connection Issue",
-        status_tone="danger",
-    )
-    st.error(error_detail)
-
-
-def gold_freshness_badge(freshness: Mapping[str, Any]) -> str:
-    """Build the Gold-layer freshness badge label from a dataset payload freshness block."""
-    return (
-        f"Gold Synced · {freshness['timestamp']}"
-        if freshness.get("status") == "available"
-        else "Gold Layer Connected"
-    )
-
-
-def pct_change(current: float, previous: float) -> Optional[float]:
-    """Compute percentage change safely when previous value is non-zero."""
-    if not previous:
-        return None
-    return ((current - previous) / abs(previous)) * 100.0
-
-
-def render_formatted_table(
-    df: pd.DataFrame,
-    column_labels: Mapping[str, str],
-    formats: Mapping[str, str],
-) -> None:
-    """Rename selected columns, apply display formatting, and render a dataframe."""
-    renamed = df[list(column_labels.keys())].rename(columns=column_labels)
-    try:
-        styled = renamed.style.format(formats)
-        st.dataframe(styled, width="stretch", hide_index=True)
-    except (AttributeError, ImportError):
-        formatted = renamed.copy()
-        for col, fmt in formats.items():
-            if col in formatted.columns:
-                formatted[col] = formatted[col].map(
-                    lambda val: fmt.format(val) if pd.notna(val) else "—"
-                )
-        st.dataframe(formatted, width="stretch", hide_index=True)
+        f'<div class="ai-insight-body">{_es
