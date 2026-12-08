@@ -11,7 +11,7 @@ import streamlit as st
 
 from utils.authorization import require_authorized_page
 from utils.theme import TOKENS
-from utils.ui import apply_theme, render_header, render_page_header
+from utils.ui import apply_theme, render_header
 
 st.set_page_config(
     page_title="Portfolio Dashboard · Property Intelligence",
@@ -45,32 +45,32 @@ def main() -> None:
         allowed_pages=auth_ctx.allowed_pages,
     )
 
-    render_page_header(
-        title="Residential Property Portfolio Analytics",
-        description=(
-            "Curated AI/BI dashboard embedded live from Databricks — Portfolio "
-            "Overview, Market Performance, Property Performance, Maintenance "
-            "Analytics, CapEx Analytics, and Monthly Trends."
-        ),
-        domain_label="Portfolio · Curated Reporting",
-        status_text="Published · Live",
-        status_tone="success",
+    # Full-bleed layout: reclaim Streamlit content padding so the embedded
+    # dashboard gets the widest possible viewport (KPI tiles truncate when narrow).
+    st.markdown(
+        "<style>"
+        ".block-container{max-width:none !important;"
+        "padding-left:0.85rem !important;padding-right:0.85rem !important;"
+        "padding-top:0.7rem !important;padding-bottom:0.4rem !important;}"
+        "</style>",
+        unsafe_allow_html=True,
     )
 
-    link_col, caption_col = st.columns([1.35, 2.65])
-    with link_col:
+    action_col, note_col = st.columns([1.35, 2.65])
+    with action_col:
         st.link_button("Open dashboard in a new tab", DASHBOARD_URL)
-    with caption_col:
+    with note_col:
         st.caption(
             "Edits published to the dashboard appear here automatically — no app "
-            "redeploy needed."
+            "redeploy needed. KPI tiles need width: widen the browser window or "
+            "open the dashboard in a new tab for the roomiest view."
         )
 
     st.markdown(
-        f'<div style="margin-top:0.4rem;">'
+        f'<div style="margin-top:0.3rem;">'
         f'<iframe src="{EMBED_URL}" '
         f'title="Residential Property Portfolio Analytics" '
-        f'style="width:100%;height:calc(100vh - 230px);min-height:640px;'
+        f'style="width:100%;height:calc(100vh - 140px);min-height:640px;'
         f'border:1px solid {TOKENS["border"]};border-radius:10px;'
         f'background:{TOKENS["surface"]};" '
         f'allowfullscreen></iframe>'
