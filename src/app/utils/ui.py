@@ -196,27 +196,14 @@ def render_sidebar(
             '</div>'
         )
 
-        search_query = st.text_input(
-            "Search pages",
-            key="workspace_nav_search",
-            placeholder="Search pages",
-            label_visibility="collapsed",
-        ).strip().casefold()
-
-        any_match = False
         for group in SIDEBAR_NAV_GROUPS:
             visible_items = (
                 [item for item in group["items"] if item[1] in allowed_set]
                 if allowed_set is not None
                 else list(group["items"])
             )
-            if search_query:
-                visible_items = [
-                    item for item in visible_items if search_query in item[0].casefold()
-                ]
             if not visible_items:
                 continue
-            any_match = True
             _render_html(f'<div class="saas-nav-group-label">{_escape(group["group"])}</div>')
             for label, path, icon in visible_items:
                 if _page_exists(path):
@@ -228,9 +215,6 @@ def render_sidebar(
                         '<span class="ai-nav-soon-tag">Planned</span>'
                         f'</div>'
                     )
-
-        if search_query and not any_match:
-            _render_html('<div class="saas-nav-empty">No matching pages</div>')
 
         _render_html(
             '<div class="ai-sidebar-foot">'

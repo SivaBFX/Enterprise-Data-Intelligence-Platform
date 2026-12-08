@@ -189,14 +189,9 @@ div[data-testid="stSidebarHeader"] { min-height: 0 !important; }
     margin-top: 1px;
 }
 .saas-nav-group-label {
-    font-size: 0.62rem; font-weight: 750; letter-spacing: 0.10em;
+    font-size: 0.64rem; font-weight: 700; letter-spacing: 0.10em;
     text-transform: uppercase; color: var(--edip-muted);
-    padding: 14px 2px 6px 2px;
-}
-.saas-nav-empty {
-    padding: 0.65rem 0.35rem;
-    color: var(--edip-muted);
-    font-size: 0.75rem;
+    padding: 12px 16px 4px 16px;
 }
 
 /* Nav entries */
