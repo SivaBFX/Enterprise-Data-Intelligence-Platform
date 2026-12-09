@@ -915,6 +915,14 @@ div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] > div[data-te
     display: flex !important;
     flex-direction: column !important;
 }
+/* Bordered containers inside columns must size from their own content and
+   never shrink below it. With a zero flex-basis the row's height collapses
+   and card text/buttons spill past the card border. */
+div[data-testid="stColumn"] div[data-testid="stVerticalBlockBorderWrapper"] {
+    flex: 1 0 auto !important;
+    min-height: 0 !important;
+    height: auto !important;
+}
 
 /* ============ 17. Persona workspace: tiles, queues, detail headers ============ */
 .ai-tile-head {
