@@ -6,6 +6,7 @@ import html
 from typing import Any, Collection, Dict, List, Optional, Tuple
 
 import pandas as pd
+import altair as alt
 import streamlit as st
 
 from utils import approval_store
@@ -3290,21 +3291,41 @@ def render_portfolio_executive(auth_ctx: AuthorizationContext) -> None:
                         "total_rental_revenue": "Rental Revenue ($)",
                         "total_noi": "Net Operating Income ($)",
                     }
-                )
+                ),
+                color=[CHART_COLORS["brand"], CHART_COLORS["info"]],
+                height=280,
             )
     with c_right:
         avg_occ = float(portfolio_df["occupancy_pct"].mean())
         with chart_card(
             title="Weighted Occupancy Trend",
-            subtitle="Portfolio occupied days as a share of total service days (%)",
+            subtitle="Monthly weighted occupancy (%) with the portfolio average as reference",
             badge=f"Avg {avg_occ:.2f}%",
             badge_tone="success" if avg_occ >= 90 else "warning",
         ):
-            st.line_chart(
-                trend_df[["occupancy_pct"]].rename(
-                    columns={"occupancy_pct": "Weighted Occupancy (%)"}
+            occ_df = portfolio_df[["month_year", "occupancy_pct"]].sort_values("month_year")
+            y_lo = max(0.0, float(occ_df["occupancy_pct"].min()) - 2.0)
+            y_hi = min(100.0, float(occ_df["occupancy_pct"].max()) + 2.0)
+            occ_line = alt.Chart(occ_df).mark_line(point=True).encode(
+                x=alt.X("month_year:N", title=None, sort=None),
+                y=alt.Y(
+                    "occupancy_pct:Q",
+                    title="Occupancy (%)",
+                    scale=alt.Scale(domain=[y_lo, y_hi]),
                 ),
-                color=CHART_COLORS["brand"],
+                tooltip=[
+                    alt.Tooltip("month_year:N", title="Month"),
+                    alt.Tooltip("occupancy_pct:Q", title="Occupancy", format=".2f"),
+                ],
+            )
+            avg_ref = (
+                alt.Chart(pd.DataFrame({"avg": [avg_occ]}))
+                .mark_rule(color=CHART_COLORS["muted"], strokeDash=[4, 3])
+                .encode(y="avg:Q")
+            )
+            st.altair_chart(
+                (occ_line + avg_ref).properties(height=280),
+                use_container_width=True,
             )
 
     if not latest_markets.empty:
@@ -3340,16 +3361,36 @@ def render_portfolio_executive(auth_ctx: AuthorizationContext) -> None:
         with m_right:
             with chart_card(
                 title="NOI by Market",
-                subtitle="Latest reporting month net operating income ($)",
+                subtitle="Latest reporting month net operating income, ranked ($)",
                 badge="Ranking",
                 badge_tone="info",
             ):
                 st.bar_chart(
-                    latest_markets.sort_values("total_noi", ascending=False)
+                    latest_markets.sort_values("total_noi")
                     .set_index("market_name")[["total_noi"]]
-                    .rename(columns={"total_noi": "Net Operating Income ($)"}),
-                    color=CHART_COLORS["brand"],
+                    .rename(columns={"total_noi": "NOI ($)"}),
+                    horizontal=True,
+                    height=300,
                 )
+
+        with chart_card(
+            title="Revenue Composition by Market",
+            subtitle="Latest month revenue split: NOI kept vs. operating expenses incurred ($)",
+            badge="NOI vs. OpEx",
+            badge_tone="neutral",
+        ):
+            composition = (
+                latest_markets.sort_values("total_noi")
+                .set_index("market_name")[["total_noi", "total_opex"]]
+                .rename(columns={"total_noi": "NOI kept ($)", "total_opex": "OpEx incurred ($)"})
+            )
+            st.bar_chart(
+                composition,
+                horizontal=True,
+                stack=True,
+                color=[CHART_COLORS["info"], CHART_COLORS["warning"]],
+                height=300,
+            )
 
     i_col, r_col = st.columns([1.15, 0.85])
     with i_col:
