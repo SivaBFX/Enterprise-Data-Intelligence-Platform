@@ -2018,33 +2018,35 @@ def _render_three_col_decision_brief(brief_cards: List[Dict[str, str]]) -> None:
         badge=f"{n_focus} focus area{'s' if n_focus != 1 else ''}",
         badge_tone="info" if n_focus else "neutral",
     )
-    cols = st.columns(3)
-    for col, card in zip(cols, brief_cards[:3]):
+    cards_html: List[str] = []
+    for card in brief_cards[:3]:
         tone_cls = card.get("tone_cls", "tone-emerald")
         icon = card.get("icon", "📊")
         title = html.escape(card.get("title", ""))
         desc = html.escape(card.get("desc", ""))
         pill_label = html.escape(card.get("pill", ""))
         href = card.get("href")
-        with col:
-            pill_html = (
-                f'<div><a href="{html.escape(href)}" target="_self" class="ai-decision-pill">{pill_label}</a></div>'
-                if href
-                else f'<div><span class="ai-decision-pill">{pill_label}</span></div>'
-            )
-            st.markdown(
-                f'<div class="ai-decision-card {tone_cls}">'
-                f'<div>'
-                f'<div class="ai-decision-header">'
-                f'<span style="font-size:1.1rem;">{icon}</span>'
-                f'<span class="ai-decision-title">{title}</span>'
-                f'</div>'
-                f'<div class="ai-decision-desc">{desc}</div>'
-                f'</div>'
-                f'{pill_html}'
-                f'</div>',
-                unsafe_allow_html=True,
-            )
+        pill_html = (
+            f'<div><a href="{html.escape(href)}" target="_self" class="ai-decision-pill">{pill_label}</a></div>'
+            if href
+            else f'<div><span class="ai-decision-pill">{pill_label}</span></div>'
+        )
+        cards_html.append(
+            f'<div class="ai-decision-card {tone_cls}">'
+            f'<div>'
+            f'<div class="ai-decision-header">'
+            f'<span class="ai-decision-icon">{icon}</span>'
+            f'<span class="ai-decision-title">{title}</span>'
+            f'</div>'
+            f'<div class="ai-decision-desc">{desc}</div>'
+            f'</div>'
+            f'{pill_html}'
+            f'</div>'
+        )
+    st.markdown(
+        '<div class="ai-brief-grid">' + "".join(cards_html) + '</div>',
+        unsafe_allow_html=True,
+    )
 
 
 def render_decision_inspection_drawer(

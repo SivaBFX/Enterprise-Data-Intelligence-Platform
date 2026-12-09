@@ -301,7 +301,12 @@ div[data-testid="stMainBlockContainer"] div[data-testid="stPageLink"] a {
     border: 1px solid var(--edip-border);
     border-radius: 7px;
     background: var(--edip-surface);
-    padding: 5px 10px !important;
+    padding: 5px 12px !important;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 38px;
+    text-align: center;
     transition: border-color 0.12s ease, color 0.12s ease;
 }
 div[data-testid="stMainBlockContainer"] div[data-testid="stPageLink"] a div,
@@ -663,6 +668,20 @@ div[data-testid="stTextArea"] textarea::placeholder { color: var(--edip-muted) !
     padding: 12px 14px;
     box-shadow: var(--edip-shadow-card);
 }
+/* Brief cards: equal height in a grid row, link pill pinned to the bottom */
+.ai-decision-card {
+    display: flex; flex-direction: column;
+}
+.ai-decision-card > div:first-child { flex: 1 1 auto; }
+.ai-decision-card > div:last-child { margin-top: 8px; }
+.ai-decision-icon {
+    font-size: 1.05rem; line-height: 1; flex: 0 0 auto;
+}
+.ai-brief-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+    gap: 12px;
+}
 .ai-insight-head {
     display: flex; align-items: center; justify-content: space-between;
     gap: 10px; margin-bottom: 4px;
@@ -678,8 +697,8 @@ div[data-testid="stTextArea"] textarea::placeholder { color: var(--edip-muted) !
 .ai-decision-card.tone-emerald { border-left-color: var(--edip-brand); }
 .ai-decision-card.tone-orange { border-left-color: var(--edip-warning); }
 .ai-decision-header {
-    display: flex; align-items: flex-start; justify-content: space-between;
-    gap: 10px; margin-bottom: 6px;
+    display: flex; align-items: center; justify-content: flex-start;
+    gap: 8px; margin-bottom: 6px;
 }
 .ai-decision-title {
     font-size: 0.88rem; font-weight: 700; color: var(--edip-ink);
