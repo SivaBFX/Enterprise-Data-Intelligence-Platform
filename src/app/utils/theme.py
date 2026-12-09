@@ -902,25 +902,27 @@ div[data-testid="stVerticalBlockBorderWrapper"] > div {
     padding: 12px 14px !important;
 }
 
-/* Equal-height columns so cards in a row stretch to the tallest sibling */
+/* Equal-height columns so cards in a row stretch to the tallest sibling.
+   Streamlit 1.68 computes flex/height estimates for blocks; when an estimate
+   is shorter than the real content, a bordered card inside a column is
+   compressed and its text/buttons spill past the card border. Force blocks
+   in columns to size from their actual content. */
 div[data-testid="stHorizontalBlock"] {
     align-items: stretch !important;
+    height: auto !important;
 }
 div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] {
     display: flex !important;
     flex-direction: column !important;
 }
 div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] > div[data-testid="stVerticalBlock"] {
-    flex: 1 1 auto !important;
+    flex: 1 0 auto !important;
+    height: auto !important;
     display: flex !important;
     flex-direction: column !important;
 }
-/* Bordered containers inside columns must size from their own content and
-   never shrink below it. With a zero flex-basis the row's height collapses
-   and card text/buttons spill past the card border. */
-div[data-testid="stColumn"] div[data-testid="stVerticalBlockBorderWrapper"] {
+div[data-testid="stColumn"] div[data-testid="stVerticalBlock"] div[data-testid="stVerticalBlock"] {
     flex: 1 0 auto !important;
-    min-height: 0 !important;
     height: auto !important;
 }
 
