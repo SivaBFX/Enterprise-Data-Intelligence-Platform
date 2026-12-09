@@ -1044,6 +1044,7 @@ section[data-testid="stSidebar"] label{color:#D0D0D0!important}
 .ai-kpi-grid>.ai-kpi-card:nth-child(4n+1),.ai-kpi-grid>.ai-kpi-card:nth-child(4n+2),.ai-kpi-grid>.ai-kpi-card:nth-child(4n+3),.ai-kpi-grid>.ai-kpi-card:nth-child(4n+4){background:#FFF!important;border-color:#E2E5E9!important}
 .ai-kpi-card:hover{border-color:#C7CBD1!important;box-shadow:0 4px 12px rgba(20,24,28,.07)!important;transform:translateY(-1px)}
 .ai-kpi-value,div[data-testid="stMetricValue"]{color:#202124!important;font-weight:700!important}
+div[data-testid="stMetricValue"]{font-size:1.62rem!important;line-height:1.2!important}
 .ai-insight-card,.ai-empty-state{border-radius:7px!important;box-shadow:0 1px 2px rgba(20,24,28,.035)!important}
 div[data-testid="stVerticalBlockBorderWrapper"],div[data-testid="stExpander"]{border:1px solid #E2E5E9!important;border-radius:7px!important;background:#FFF!important}
 div[data-testid="stVerticalBlockBorderWrapper"]>div{padding:14px 16px!important}
