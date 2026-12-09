@@ -334,6 +334,30 @@ div[data-testid="stColumn"] > div[data-testid="stPageLink"] a:hover {
     color: var(--edip-brand-hover) !important;
 }
 
+/* HTML anchor styled to match secondary st.button exactly (Genie bar row) */
+.ai-action-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-height: 2.4rem;
+    box-sizing: border-box;
+    border: 1px solid var(--edip-border-strong);
+    border-radius: 7px;
+    background: var(--edip-surface);
+    color: var(--edip-body) !important;
+    font-size: 0.82rem;
+    font-weight: 600;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: border-color 0.12s ease, background-color 0.12s ease, color 0.12s ease;
+}
+.ai-action-link:hover {
+    border-color: var(--edip-brand-border);
+    background: var(--edip-surface-subtle);
+    color: var(--edip-ink) !important;
+}
+
 /* ============ 6. Buttons ============ */
 div.stButton > button {
     border-radius: 7px !important;

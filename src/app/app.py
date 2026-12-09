@@ -151,9 +151,13 @@ def render_genie_bar(
         with full_col:
             assistant_path = "pages/07_AI_Business_Assistant.py"
             if allowed_pages and assistant_path in allowed_pages:
-                st.page_link(
-                    assistant_path,
-                    label="Full AI Assistant →",
+                # Raw anchor styled as a secondary button so it aligns exactly
+                # with the st.button controls in this row (page_link CSS is not
+                # reliable across Streamlit versions).
+                st.markdown(
+                    '<a class="ai-action-link" href="AI_Business_Assistant" target="_self">'
+                    "Full AI Assistant →</a>",
+                    unsafe_allow_html=True,
                 )
 
         sq_label_col, sq_1, sq_2, sq_3, sq_4 = st.columns([1.3, 1.85, 1.85, 1.95, 1.95])
