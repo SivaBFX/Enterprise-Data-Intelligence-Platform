@@ -756,8 +756,8 @@ div[data-testid="stTextArea"] textarea::placeholder { color: var(--edip-muted) !
     text-transform: uppercase; color: var(--edip-secondary);
 }
 .ai-stat-tile-value {
-    font-size: 1.22rem; font-weight: 800; color: var(--edip-ink);
-    margin-top: 2px; letter-spacing: -0.01em;
+    font-size: 0.98rem; font-weight: 700; color: var(--edip-ink);
+    margin-top: 2px; letter-spacing: -0.01em; line-height: 1.35;
 }
 
 .ai-user-chip {
