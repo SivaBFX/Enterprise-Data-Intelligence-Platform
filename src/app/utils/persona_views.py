@@ -3276,6 +3276,10 @@ def render_portfolio_executive(auth_ctx: AuthorizationContext) -> None:
         badge_tone="success",
     )
     trend_df = portfolio_df.set_index("month_year")
+    avg_occ = float(portfolio_df["occupancy_pct"].mean())
+    occ_target = 95.0
+
+    # Row 1: trend overview - two cards with matching chart heights
     c_left, c_right = st.columns(2)
     with c_left:
         with chart_card(
@@ -3290,34 +3294,41 @@ def render_portfolio_executive(auth_ctx: AuthorizationContext) -> None:
                         "total_rental_revenue": "Rental Revenue ($)",
                         "total_noi": "Net Operating Income ($)",
                     }
-                )
+                ),
+                color=[CHART_COLORS["brand"], CHART_COLORS["info"]],
+                height=280,
             )
     with c_right:
-        avg_occ = float(portfolio_df["occupancy_pct"].mean())
+        occ_gap_avg = avg_occ - occ_target
         with chart_card(
-            title="Weighted Occupancy Trend",
-            subtitle="Portfolio occupied days as a share of total service days (%)",
-            badge=f"Avg {avg_occ:.2f}%",
-            badge_tone="success" if avg_occ >= 90 else "warning",
+            title="Occupancy vs. 95% Target",
+            subtitle="Monthly occupancy gap to the 95% target in percentage points (below zero = shortfall)",
+            badge=f"Avg {occ_gap_avg:+.2f} pts",
+            badge_tone="success" if occ_gap_avg >= 0 else "warning",
         ):
-            st.line_chart(
-                trend_df[["occupancy_pct"]].rename(
-                    columns={"occupancy_pct": "Weighted Occupancy (%)"}
-                ),
-                color=CHART_COLORS["brand"],
+            occ_gap = (trend_df[["occupancy_pct"]] - occ_target).rename(
+                columns={"occupancy_pct": "Gap to Target (pts)"}
+            )
+            st.bar_chart(
+                occ_gap,
+                color=CHART_COLORS["info"],
+                height=280,
             )
 
     if not latest_markets.empty:
+        ranked = latest_markets.sort_values("total_noi", ascending=False)
+
+        # Row 2: market comparison table + horizontal NOI ranking
         m_left, m_right = st.columns([1.6, 1.0])
         with m_left:
             with chart_card(
                 title="Market Performance Snapshot",
                 subtitle="Latest reporting month comparison across all regional markets",
-                badge=f"{len(latest_markets)} Markets",
+                badge=f"{len(ranked)} Markets",
                 badge_tone="neutral",
             ):
                 render_formatted_table(
-                    latest_markets.sort_values("total_noi", ascending=False),
+                    ranked,
                     column_labels={
                         "market_name": "Market",
                         "region": "Region",
@@ -3340,16 +3351,42 @@ def render_portfolio_executive(auth_ctx: AuthorizationContext) -> None:
         with m_right:
             with chart_card(
                 title="NOI by Market",
-                subtitle="Latest reporting month net operating income ($)",
+                subtitle="Latest month net operating income, ranked ($)",
                 badge="Ranking",
                 badge_tone="info",
             ):
+                # Horizontal bars: longest bar on top reads better than vertical
+                # columns with crowded x-axis labels.
                 st.bar_chart(
-                    latest_markets.sort_values("total_noi", ascending=False)
-                    .set_index("market_name")[["total_noi"]]
-                    .rename(columns={"total_noi": "Net Operating Income ($)"}),
+                    ranked.set_index("market_name")[["total_noi"]]
+                    .rename(columns={"total_noi": "NOI ($)"})
+                    .sort_values("total_noi"),
+                    horizontal=True,
+                    sort=False,
                     color=CHART_COLORS["brand"],
+                    height=300,
                 )
+
+        # Row 3 (new): revenue split between profit and operating cost per market
+        with chart_card(
+            title="Revenue Composition by Market",
+            subtitle="Latest month revenue split: net operating income kept vs. operating expenses incurred ($)",
+            badge="NOI vs. OpEx",
+            badge_tone="neutral",
+        ):
+            composition = (
+                ranked.set_index("market_name")[["total_noi", "total_opex"]]
+                .rename(columns={"total_noi": "NOI kept ($)", "total_opex": "OpEx incurred ($)"})
+                .sort_values("total_noi")
+            )
+            st.bar_chart(
+                composition,
+                horizontal=True,
+                sort=False,
+                stack=True,
+                color=[CHART_COLORS["info"], CHART_COLORS["warning"]],
+                height=300,
+            )
 
     i_col, r_col = st.columns([1.15, 0.85])
     with i_col:

@@ -64,6 +64,8 @@ TOKENS: Dict[str, str] = {
 CHART_COLORS: Dict[str, str] = {
     "brand": TOKENS["brand"],
     "info": TOKENS["info"],
+    "warning": TOKENS["warning"],
+    "muted": TOKENS["muted"],
 }
 
 
