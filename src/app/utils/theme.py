@@ -1003,7 +1003,7 @@ div[data-testid="stColumn"] div > div[data-testid="stVerticalBlock"] {
 
 _APP_REDESIGN_CSS = r'''/* Databricks-inspired workspace UI refresh */
 :root, .stApp {
-    --edip-nav:#15171B; --edip-nav-hover:#202329; --edip-nav-active:#26282E;
+    --edip-nav:#1B1B1B; --edip-nav-hover:#292929; --edip-nav-active:#3A2724;
     --edip-brand:#FF3621; --edip-brand-hover:#E64B35; --edip-brand-soft:#FFF0EC;
     --edip-brand-border:#FFC4B5; --edip-ink:#202124; --edip-body:#41464D;
     --edip-secondary:#676D75; --edip-muted:#8A9098; --edip-canvas:#F6F7F8;
@@ -1026,27 +1026,21 @@ div.stButton>button[key*="top_sync_"]{min-height:32px!important;height:32px!impo
 
 /* Dark grouped navigation with a real page search */
 section[data-testid="stSidebar"],section[data-testid="stSidebar"]>div:first-child,section[data-testid="stSidebar"] div[data-testid="stSidebarContent"],section[data-testid="stSidebar"] div[data-testid="stSidebarUserContent"]{background:var(--edip-nav)!important;color:#F7F7F8!important}
-section[data-testid="stSidebar"]{border-right:1px solid #2A2B30!important;box-shadow:none!important}
+section[data-testid="stSidebar"]{border-right:1px solid #303030!important;box-shadow:none!important}
 section[data-testid="stSidebar"]:not([aria-expanded="false"]){width:264px!important;min-width:264px!important;max-width:264px!important}
 section[data-testid="stSidebar"]>div:first-child,section[data-testid="stSidebar"] div[data-testid="stSidebarContent"]{padding-left:.8rem!important;padding-right:.8rem!important}
 header[data-testid="stSidebarHeader"],div[data-testid="stSidebarHeader"]{background:var(--edip-nav)!important;border:0!important}
 .saas-sidebar-brand{padding:.9rem .45rem 1rem!important;margin:0 0 .65rem!important;border-bottom:1px solid #343434!important}
 .saas-brand-icon{width:34px!important;height:34px!important;border-radius:7px!important;background:var(--edip-brand)!important;box-shadow:none!important}
 .saas-brand-title{color:#F4F4F5!important;font-size:.86rem!important}.saas-brand-subtitle{color:#9A9A9A!important;font-size:.66rem!important}
-.saas-nav-group-label{color:#878D96!important;font-size:.68rem!important;font-weight:600!important;letter-spacing:.05em!important;text-transform:none!important;padding:.7rem .65rem .3rem!important}
-/* Databricks-style red "+ New" quick action under the brand block. */
-section[data-testid="stSidebar"] div[class*="st-key-workspace_sidebar_new_button"]{margin:.55rem 0 .2rem!important}
-section[data-testid="stSidebar"] div[class*="st-key-workspace_sidebar_new_button"] div[data-testid="stPageLink"] a{background:#2A1512!important;border:1px solid #6B2A20!important;border-radius:6px!important;color:#FF6B57!important;min-height:36px!important;height:36px!important;padding:0 .75rem!important;font-weight:650!important}
-section[data-testid="stSidebar"] div[class*="st-key-workspace_sidebar_new_button"] div[data-testid="stPageLink"] a p,section[data-testid="stSidebar"] div[class*="st-key-workspace_sidebar_new_button"] div[data-testid="stPageLink"] a span{color:#FF6B57!important;font-size:.8rem!important;font-weight:650!important}
-section[data-testid="stSidebar"] div[class*="st-key-workspace_sidebar_new_button"] div[data-testid="stPageLink"] a svg{color:#FF6B57!important}
-section[data-testid="stSidebar"] div[class*="st-key-workspace_sidebar_new_button"] div[data-testid="stPageLink"] a:hover{background:#3A1B15!important;border-color:#8A3A2C!important}
+.saas-nav-group-label{color:#929292!important;font-size:.64rem!important;font-weight:650!important;letter-spacing:.08em!important;padding:.78rem .65rem .28rem!important}
 section[data-testid="stSidebar"] div[data-testid="stPageLink"]{margin:1px 0!important}
 section[data-testid="stSidebar"] div[data-testid="stPageLink"] a{min-height:36px!important;height:36px!important;padding:0 .65rem!important;border:1px solid transparent!important;border-radius:6px!important;background:transparent!important;color:#D0D0D0!important;gap:.62rem!important}
 section[data-testid="stSidebar"] div[data-testid="stPageLink"] a p,section[data-testid="stSidebar"] div[data-testid="stPageLink"] a span{color:#D0D0D0!important;font-size:.77rem!important;font-weight:500!important}
 section[data-testid="stSidebar"] div[data-testid="stPageLink"] a svg{color:#A6A6A6!important}
-section[data-testid="stSidebar"] div[data-testid="stPageLink"] a:hover{background:var(--edip-nav-hover)!important;border-color:transparent!important}
-section[data-testid="stSidebar"] div[data-testid="stPageLink"] a[aria-current="page"]{background:var(--edip-nav-active)!important;border-color:transparent!important}
-section[data-testid="stSidebar"] div[data-testid="stPageLink"] a[aria-current="page"] p,section[data-testid="stSidebar"] div[data-testid="stPageLink"] a[aria-current="page"] span,section[data-testid="stSidebar"] div[data-testid="stPageLink"] a[aria-current="page"] svg{color:#FF5A45!important;fill:#FF5A45!important;font-weight:650!important}
+section[data-testid="stSidebar"] div[data-testid="stPageLink"] a:hover{background:var(--edip-nav-hover)!important;border-color:#3A3A3A!important}
+section[data-testid="stSidebar"] div[data-testid="stPageLink"] a[aria-current="page"]{background:var(--edip-nav-active)!important;border-color:#624039!important}
+section[data-testid="stSidebar"] div[data-testid="stPageLink"] a[aria-current="page"] p,section[data-testid="stSidebar"] div[data-testid="stPageLink"] a[aria-current="page"] span,section[data-testid="stSidebar"] div[data-testid="stPageLink"] a[aria-current="page"] svg{color:#FF9C88!important;fill:#FF9C88!important;font-weight:650!important}
 section[data-testid="stSidebar"] div[data-testid="stTextInputRootElement"],section[data-testid="stSidebar"] div[data-baseweb="input"],section[data-testid="stSidebar"] div[data-baseweb="input"]>div{background:#262626!important;border:1px solid #414141!important;border-radius:6px!important}
 section[data-testid="stSidebar"] div[data-testid="stTextInput"] input,section[data-testid="stSidebar"] div[data-baseweb="input"] input{color:#F0F0F0!important;-webkit-text-fill-color:#F0F0F0!important}
 section[data-testid="stSidebar"] div[data-testid="stTextInput"] input::placeholder,section[data-testid="stSidebar"] div[data-baseweb="input"] input::placeholder{color:#A0A0A0!important;-webkit-text-fill-color:#A0A0A0!important}
