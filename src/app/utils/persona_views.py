@@ -2384,6 +2384,28 @@ def _log_decision_action(
     return True
 
 
+def _render_decided_proposals(decided: List[Tuple[Dict[str, Any], str]]) -> None:
+    """Show proposals already decided in the approval store, with their status."""
+    status_tones = {"approved": "success", "rejected": "danger", "deferred": "warning"}
+    for item, status in decided:
+        label = status.replace("_", " ").capitalize()
+        tone = status_tones.get(status, "neutral")
+        with st.container(border=True):
+            st.markdown(
+                '<div style="display:flex;align-items:center;gap:6px;margin-bottom:2px;">'
+                f'{status_badge_html(label, tone=tone)} '
+                f'{status_badge_html(str(item.get("badge_1", "Rule-based")), tone="neutral")}'
+                "</div>"
+                '<div class="ai-micro-label">Decided · logged to the approval audit trail</div>',
+                unsafe_allow_html=True,
+            )
+            st.markdown(
+                f'<div class="ai-queue-title">{html.escape(str(item.get("title", "")))}</div>'
+                f'<div class="ai-queue-sub">{html.escape(str(item.get("summary", "")))}</div>',
+                unsafe_allow_html=True,
+            )
+
+
 def render_decision_queue(
     auth_ctx: AuthorizationContext,
     decision_items: Optional[List[Dict[str, Any]]],
@@ -2394,8 +2416,8 @@ def render_decision_queue(
     decision title and explanation, the proposed action and its impact, then a
     sign-off footer (reviewing role, review-by date, comment) with Approve /
     Reject / Defer and an ``Ask Genie why`` handoff. Approving, rejecting, or
-    deferring logs the decision to the shared approval audit store and removes
-    the card for the rest of the session.
+    deferring logs the decision to the shared approval audit store and moves
+    the card into the decided list below, still showing its status.
     """
     if (
         not auth_ctx.is_authorized
@@ -2407,6 +2429,7 @@ def render_decision_queue(
     persona = auth_ctx.active_persona
     resolved = resolved_decision_ids(persona.key)
     items: List[Dict[str, Any]] = []
+    decided: List[Tuple[Dict[str, Any], str]] = []
     for item in filter_resolved_decisions(persona.key, decision_items):
         if not bool(item.get("is_actionable", False)):
             continue
@@ -2415,6 +2438,8 @@ def render_decision_queue(
         store_status = _ensure_decision_request(auth_ctx, persona, item)
         if store_status in _DECISION_TERMINAL_STATUSES:
             resolved.add(str(item.get("id") or ""))
+            # Keep the card visible, but as a decided record with its status.
+            decided.append((item, store_status))
             continue
         items.append(item)
 
@@ -2427,7 +2452,7 @@ def render_decision_queue(
         badge=f"{len(items)} action needed" if items else "All clear",
         badge_tone="danger" if items else "success",
     )
-    if not items:
+    if not items and not decided:
         return
 
     roles = _DECISION_REVIEW_ROLES.get(persona.key, [persona.display_name, "Sales head"])
@@ -2543,6 +2568,9 @@ def render_decision_queue(
                 if genie_prompt:
                     st.session_state["genie_home_pending"] = genie_prompt
                     st.rerun()
+
+    if decided:
+        _render_decided_proposals(decided)
 
 
 def render_persona_platform_tiles(
