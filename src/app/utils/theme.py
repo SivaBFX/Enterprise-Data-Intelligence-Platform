@@ -930,13 +930,16 @@ div[data-testid="stColumn"] div[data-testid="stVerticalBlock"] div[data-testid="
     flex: 1 0 auto !important;
     height: auto !important;
 }
-/* Side-by-side cards match heights: the bordered container inside a column
-   stretches to the tallest sibling instead of hugging its own content. */
-div[data-testid="stColumn"] > div[data-testid="stVerticalBlock"] > div[data-testid="stElementContainer"] {
+/* Side-by-side cards match heights: in Streamlit 1.68 the bordered card IS
+   the stVerticalBlock div, and arbitrary non-flex wrappers can sit between it
+   and the column. Make every wrapper with a direct block child a flex column
+   and let blocks grow, so the card stretches to the tallest sibling no matter
+   how deep it is nested. */
+div[data-testid="stColumn"] div:has(> div[data-testid="stVerticalBlock"]) {
     display: flex !important;
     flex-direction: column !important;
 }
-div[data-testid="stColumn"] > div[data-testid="stVerticalBlock"] > div[data-testid="stElementContainer"] > div[data-testid="stVerticalBlock"] {
+div[data-testid="stColumn"] div > div[data-testid="stVerticalBlock"] {
     flex: 1 0 auto !important;
     height: auto !important;
 }
