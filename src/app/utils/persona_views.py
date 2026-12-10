@@ -3406,7 +3406,7 @@ def render_portfolio_executive(auth_ctx: AuthorizationContext) -> None:
             subtitle="Deterministic calculations from Gold portfolio and market tables",
             badge="Strategic Risks",
             badge_tone="info",
-            height=300,
+            height=330,
         ):
             rev_txt = f"{rev_delta:+.1f}% MoM" if rev_delta is not None else "baseline month"
             noi_txt = f"{noi_delta:+.1f}% MoM" if noi_delta is not None else "baseline month"
@@ -3435,7 +3435,7 @@ def render_portfolio_executive(auth_ctx: AuthorizationContext) -> None:
             dataset_rows,
             refresh_key="refresh_portfolio_exec_data",
             clear_fns=[load_portfolio_kpis_dataset, load_market_monthly_dataset],
-            height=300,
+            height=330,
         )
 
     render_persona_platform_tiles(
