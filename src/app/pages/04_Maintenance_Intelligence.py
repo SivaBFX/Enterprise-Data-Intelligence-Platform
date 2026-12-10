@@ -136,7 +136,8 @@ def main() -> None:
             badge=f"{summary['active_backlog']:,} Active Tickets",
             badge_tone="warning" if summary['active_backlog'] > 0 else "success",
         )
-        render_kpi_row(_build_maintenance_kpi_cards(summary))
+        # Eight cards render as two balanced rows of four.
+        render_kpi_row(_build_maintenance_kpi_cards(summary), columns=4)
 
         render_section_header(
             title="Maintenance Distribution & Work Order Backlog",

@@ -545,7 +545,7 @@ div[data-testid="stTextArea"] textarea::placeholder { color: var(--edip-muted) !
 /* ============ 8. KPI cards ============ */
 .ai-kpi-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(148px, 1fr));
     gap: 12px;
     margin-bottom: 14px;
 }
@@ -1044,7 +1044,9 @@ section[data-testid="stSidebar"] label{color:#D0D0D0!important}
 .ai-section-header.compact{margin:.3rem 0 .55rem!important;border-bottom:0!important;padding-bottom:0!important}
 .ai-section-title{color:#202124!important;font-size:.98rem!important;font-weight:650!important;letter-spacing:-.015em!important}
 .ai-section-subtitle{color:#737981!important;font-size:.78rem!important;line-height:1.45!important}
-.ai-kpi-grid{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(112px,1fr))!important;gap:.8rem!important;margin:.35rem 0 1.25rem!important}
+.ai-kpi-grid{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(148px,1fr))!important;gap:.8rem!important;margin:.35rem 0 1.25rem!important}
+/* Forced column counts (render_kpi_row(columns=N)), e.g. 8 cards as 2 rows of 4. */
+.ai-kpi-grid.cols-4{grid-template-columns:repeat(4,1fr)!important}
 .ai-kpi-card,div[data-testid="stMetric"]{background:#FFF!important;border:1px solid #E2E5E9!important;border-radius:7px!important;box-shadow:0 1px 2px rgba(20,24,28,.035)!important}
 .ai-kpi-card{min-height:132px!important;padding:1rem 1.05rem!important}
 .ai-kpi-grid>.ai-kpi-card:nth-child(4n+1),.ai-kpi-grid>.ai-kpi-card:nth-child(4n+2),.ai-kpi-grid>.ai-kpi-card:nth-child(4n+3),.ai-kpi-grid>.ai-kpi-card:nth-child(4n+4){background:#FFF!important;border-color:#E2E5E9!important}

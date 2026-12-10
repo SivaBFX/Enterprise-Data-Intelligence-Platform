@@ -525,8 +525,12 @@ def render_kpi_card(
     )
 
 
-def render_kpi_row(cards: Iterable[Mapping[str, object]]) -> None:
-    """Render a responsive grid of KPI cards from a sequence of card dictionaries."""
+def render_kpi_row(cards: Iterable[Mapping[str, object]], columns: int | None = None) -> None:
+    """Render a responsive grid of KPI cards from a sequence of card dictionaries.
+
+    ``columns`` forces an exact column count (e.g. 8 cards as 2 rows of 4)
+    instead of the default auto-fit behavior.
+    """
     card_markup = "".join(
         kpi_card_html(
             label=str(card.get("label", "")),
@@ -539,7 +543,8 @@ def render_kpi_row(cards: Iterable[Mapping[str, object]]) -> None:
         )
         for card in cards
     )
-    _render_html(f'<div class="ai-kpi-grid">{card_markup}</div>')
+    grid_class = "ai-kpi-grid" if columns is None else f"ai-kpi-grid cols-{int(columns)}"
+    _render_html(f'<div class="{grid_class}">{card_markup}</div>')
 
 
 @contextmanager
