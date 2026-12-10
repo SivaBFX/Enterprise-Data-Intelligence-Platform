@@ -1130,6 +1130,10 @@ header[data-testid="stHeader"] {
     background: transparent !important;
     pointer-events: none !important;
     z-index: 120 !important;
+    /* The zero-height header still renders the engine's kebab menu, which
+       pokes out clipped at the top edge — hide it completely. */
+    visibility: hidden !important;
+    overflow: hidden !important;
 }
 header[data-testid="stHeader"] > div {
     height: 0 !important;
