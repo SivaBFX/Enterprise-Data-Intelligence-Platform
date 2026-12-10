@@ -2489,10 +2489,6 @@ def render_decision_queue(
             # Keep the card visible, but as a decided record with its status.
             decided.append((item, store_status))
             continue
-        if item_id in resolved:
-            # Decided this session but the store write did not stick; keep it
-            # out of the actionable queue until the record catches up.
-            continue
         items.append(item)
 
     render_section_header(
@@ -3284,13 +3280,12 @@ def prepare_persona_decision_state(auth_ctx: AuthorizationContext) -> Dict[str, 
             "any_usable": False,
         }
     state = builder(auth_ctx)
-    resolved = resolved_decision_ids(auth_ctx.active_persona.key)
-    if resolved:
-        remaining = filter_resolved_decisions(
-            auth_ctx.active_persona.key, state.get("decision_items")
-        )
-        state["decision_items"] = remaining
-        state["actionable_count"] = count_actionable_decisions(remaining)
+    # NOTE: the approval store is now the single source of truth for decided
+    # proposals — do NOT filter session-resolved ids here. The Decision Queue
+    # reads the store per item, so decided items render as decided cards (with
+    # an Undo action). Filtering here would drop them before the queue can see
+    # them, which silently broke Undo: the click's rerun re-filtered the list,
+    # the button never re-rendered, and the handler never ran.
     return state
 
 
