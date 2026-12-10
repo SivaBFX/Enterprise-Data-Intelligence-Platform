@@ -105,12 +105,18 @@ def main() -> None:
             status_tone="success",
         )
 
+        # Searchable dropdown of every available property ID (type-to-filter);
+        # the filter applies immediately, no submit button needed.
+        property_ids = ["All Properties"] + sorted(
+            df["property_id"].dropna().astype(str).unique().tolist()
+        )
         with st.container(border=True):
             f1, f2 = st.columns([1.6, 1.4])
             with f1:
-                search_prop = st.text_input(
+                selected_property = st.selectbox(
                     "Search Property ID",
-                    placeholder="Search Property ID, e.g. PROP-010...",
+                    property_ids,
+                    key="maint_search_select",
                     label_visibility="collapsed",
                 )
             with f2:
@@ -120,8 +126,8 @@ def main() -> None:
         filtered = df.copy()
         if selected_market != "All Markets":
             filtered = filtered[filtered["market_name"] == selected_market]
-        if search_prop.strip():
-            filtered = filtered[filtered["property_id"].astype(str).str.contains(search_prop.strip(), case=False, regex=False)]
+        if selected_property != "All Properties":
+            filtered = filtered[filtered["property_id"].astype(str) == selected_property]
 
         summary = _compute_maintenance_summary(filtered)
         render_section_header(
