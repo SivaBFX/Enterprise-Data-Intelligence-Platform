@@ -1064,7 +1064,7 @@ section[data-testid="stSidebar"] label{color:#D0D0D0!important}
 /* Forced column counts (render_kpi_row(columns=N)), e.g. 8 cards as 2 rows of 4. */
 .ai-kpi-grid.cols-4{grid-template-columns:repeat(4,1fr)!important}
 .ai-kpi-card,div[data-testid="stMetric"]{background:#FFF!important;border:1px solid #E2E5E9!important;border-radius:7px!important;box-shadow:0 1px 2px rgba(20,24,28,.035)!important}
-.ai-kpi-card{min-height:132px!important;padding:1rem 1.05rem!important}
+.ai-kpi-card{min-height:118px!important;padding:0.7rem 0.85rem!important}
 .ai-kpi-grid>.ai-kpi-card:nth-child(4n+1),.ai-kpi-grid>.ai-kpi-card:nth-child(4n+2),.ai-kpi-grid>.ai-kpi-card:nth-child(4n+3),.ai-kpi-grid>.ai-kpi-card:nth-child(4n+4){background:#FFF!important;border-color:#E2E5E9!important}
 .ai-kpi-card:hover{border-color:#C7CBD1!important;box-shadow:0 4px 12px rgba(20,24,28,.07)!important;transform:translateY(-1px)}
 .ai-kpi-value,div[data-testid="stMetricValue"]{color:#202124!important;font-weight:700!important}
@@ -1198,14 +1198,15 @@ section[data-testid="stSidebar"] .saas-sidebar-footer {
 .ai-kpi-card {
     display: flex !important;
     flex-direction: column !important;
-    min-height: 166px !important;
+    /* Compact cards: only tall enough for label + badge + value + footer. */
+    min-height: 118px !important;
 }
 .ai-kpi-top {
     display: flex !important;
     flex-direction: column !important;
     align-items: flex-start !important;
     justify-content: flex-start !important;
-    gap: 0.38rem !important;
+    gap: 0.28rem !important;
     min-width: 0 !important;
 }
 .ai-kpi-label {
@@ -1227,7 +1228,7 @@ section[data-testid="stSidebar"] .saas-sidebar-footer {
     font-size: 0.64rem !important;
 }
 .ai-kpi-top .ai-badge-dot { flex: 0 0 6px !important; margin-top: 0.16rem !important; }
-.ai-kpi-value { margin-top: 0.5rem !important; line-height: 1.15 !important; }
+.ai-kpi-value { margin-top: 0.2rem !important; line-height: 1.15 !important; }
 .ai-kpi-footer { margin-top: auto !important; }
 
 @media (max-height: 720px) {
