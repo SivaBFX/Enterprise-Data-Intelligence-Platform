@@ -3345,6 +3345,7 @@ def render_portfolio_executive(auth_ctx: AuthorizationContext) -> None:
                 subtitle="Latest reporting month comparison across all regional markets",
                 badge=f"{len(latest_markets)} Markets",
                 badge_tone="neutral",
+                height=400,
             ):
                 render_formatted_table(
                     latest_markets.sort_values("total_noi", ascending=False),
@@ -3373,13 +3374,14 @@ def render_portfolio_executive(auth_ctx: AuthorizationContext) -> None:
                 subtitle="Latest reporting month net operating income, ranked ($)",
                 badge="Ranking",
                 badge_tone="info",
+                height=400,
             ):
                 st.bar_chart(
                     latest_markets.sort_values("total_noi")
                     .set_index("market_name")[["total_noi"]]
                     .rename(columns={"total_noi": "NOI ($)"}),
                     horizontal=True,
-                    height=300,
+                    height=290,
                 )
 
         with chart_card(
