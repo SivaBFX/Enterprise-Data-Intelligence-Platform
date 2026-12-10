@@ -348,9 +348,9 @@ div[data-testid="stColumn"] > div[data-testid="stPageLink"] a:hover {
     border-radius: 7px;
     background: var(--edip-surface);
     color: var(--edip-body) !important;
-    font-size: 0.82rem;
+    font-size: 0.82rem !important;
     font-weight: 600;
-    text-decoration: none;
+    text-decoration: none !important;
     white-space: nowrap;
     transition: border-color 0.12s ease, background-color 0.12s ease, color 0.12s ease;
 }
@@ -631,7 +631,7 @@ div[data-testid="stTextArea"] textarea::placeholder { color: var(--edip-muted) !
 }
 .ai-page-desc {
     font-size: 0.85rem; color: var(--edip-secondary);
-    margin: 4px 0 0 0; line-height: 1.45; max-width: 640px;
+    margin: 4px 0 0 0 !important; line-height: 1.45; max-width: 640px;
 }
 .ai-page-meta {
     display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
@@ -735,12 +735,13 @@ div[data-testid="stTextArea"] textarea::placeholder { color: var(--edip-muted) !
 }
 .ai-decision-pill {
     display: inline-flex; align-items: center;
-    font-size: 0.70rem; font-weight: 700;
-    color: var(--edip-brand-hover);
+    font-size: 0.70rem !important; font-weight: 700;
+    color: var(--edip-brand-hover) !important;
     background: var(--edip-brand-soft);
     border: 1px solid var(--edip-brand-border);
     border-radius: 999px;
-    padding: 3px 10px;
+    padding: 3px 10px !important;
+    text-decoration: none !important;
     cursor: pointer;
     transition: background-color 0.12s ease;
 }
