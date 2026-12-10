@@ -1500,7 +1500,8 @@ section[data-testid="stSidebar"] .saas-sidebar-brand {
     flex: 0 0 auto !important;
     height: auto !important;
     min-height: 0 !important;
-    padding: 0.45rem 0.35rem 0.55rem !important;
+    /* Drop the brand block a bit below the top edge. */
+    padding: 1.05rem 0.35rem 0.55rem !important;
     margin: 0 0 0.2rem !important;
     border-bottom: 1px solid #343434 !important;
 }
