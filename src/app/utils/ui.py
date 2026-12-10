@@ -560,7 +560,12 @@ def chart_card(
     `height` pins the card to a fixed pixel height (content scrolls if it
     overflows) so side-by-side cards can be forced to equal heights.
     """
-    with st.container(border=True, height=height):
+    # st.container's height default is the string "content"; None is rejected
+    # (StreamlitInvalidHeightError), so only forward an explicit height.
+    container_kwargs = {"border": True}
+    if height is not None:
+        container_kwargs["height"] = height
+    with st.container(**container_kwargs):
         render_section_header(
             title=title,
             subtitle=subtitle,
