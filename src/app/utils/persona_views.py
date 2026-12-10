@@ -3926,13 +3926,21 @@ def render_maintenance_capex(auth_ctx: AuthorizationContext) -> None:
     all_markets = state["all_markets"]
     market_options = ["All Markets"] + all_markets
 
+    # Searchable dropdown of every available property ID (type-to-filter);
+    # the filter applies immediately, no submit button needed.
+    id_source = maint_df if not maint_df.empty else capex_df
+    property_ids = ["All Properties"] + (
+        sorted(id_source["property_id"].dropna().astype(str).unique().tolist())
+        if not id_source.empty
+        else []
+    )
     with st.container(border=True):
         f1, f2 = st.columns([1.6, 1.4])
         with f1:
-            search_prop = st.text_input(
+            search_prop = st.selectbox(
                 "Search Property ID",
+                property_ids,
                 key="maint_capex_search",
-                placeholder="Search Property ID, e.g. PROP-010...",
                 label_visibility="collapsed",
             )
         with f2:
@@ -3955,18 +3963,16 @@ def render_maintenance_capex(auth_ctx: AuthorizationContext) -> None:
         if not filtered_maint.empty:
             if selected_market != "All Markets":
                 filtered_maint = filtered_maint[filtered_maint["market_name"] == selected_market]
-            if search_prop.strip():
+            if search_prop != "All Properties":
                 filtered_maint = filtered_maint[
-                    filtered_maint["property_id"].astype(str).str.contains(
-                        search_prop.strip(), case=False, regex=False
-                    )
+                    filtered_maint["property_id"].astype(str) == search_prop
                 ]
 
         filtered_capex = pd.DataFrame()
         if not capex_df.empty:
             filtered_capex = apply_capex_filters(
                 capex_df,
-                search_prop=search_prop,
+                search_prop="" if search_prop == "All Properties" else search_prop,
                 selected_market=selected_market,
                 selected_category="All Categories",
             )
