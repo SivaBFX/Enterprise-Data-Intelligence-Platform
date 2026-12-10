@@ -88,12 +88,14 @@ TONE_STYLES = {
 SIDEBAR_NAV_GROUPS = [
     {
         "group": "OVERVIEW",
+        "label": "Overview",
         "items": [
             ("Executive Overview", "app.py", ":material/dashboard:"),
         ],
     },
     {
         "group": "PORTFOLIO INTELLIGENCE",
+        "label": "Portfolio Intelligence",
         "items": [
             ("Property Intelligence", "pages/02_Property_Intelligence.py", ":material/apartment:"),
             ("Market Intelligence", "pages/03_Market_Intelligence.py", ":material/public:"),
@@ -103,6 +105,7 @@ SIDEBAR_NAV_GROUPS = [
     },
     {
         "group": "ANALYTICS & AI",
+        "label": "Analytics",
         "items": [
             ("Performance Analytics", "pages/06_Performance_Analytics.py", ":material/insights:"),
             ("Portfolio Dashboard", "pages/10_Portfolio_Dashboard.py", ":material/space_dashboard:"),
@@ -111,12 +114,14 @@ SIDEBAR_NAV_GROUPS = [
     },
     {
         "group": "GOVERNANCE",
+        "label": "Governance",
         "items": [
             ("Approval Inbox", "pages/09_Approval_Inbox.py", ":material/approval:"),
         ],
     },
     {
         "group": "SYSTEM & HEALTH",
+        "label": "System & Health",
         "items": [
             ("Data & Platform Health", "pages/08_Data_Platform_Health.py", ":material/health_and_safety:"),
         ],
@@ -235,11 +240,29 @@ def render_sidebar(
             '</div>'
         )
 
+        with st.container(key="workspace_sidebar_new_button"):
+            # Databricks-style red quick action; routes to the first submission
+            # surface the active persona is authorized for.
+            new_target = next(
+                (
+                    path
+                    for path in (
+                        "pages/05_Investment_CapEx.py",
+                        "pages/04_Maintenance_Intelligence.py",
+                        "pages/02_Property_Intelligence.py",
+                        "app.py",
+                    )
+                    if allowed_set is None or path in allowed_set
+                ),
+                "app.py",
+            )
+            st.page_link(new_target, label="New", icon=":material/add:")
+
         with st.container(key="workspace_sidebar_groups"):
             for group, items in visible_groups:
                 slug = "".join(ch.lower() if ch.isalnum() else "_" for ch in group["group"]).strip("_")
                 with st.container(key=f"workspace_sidebar_group_{slug}"):
-                    _render_html(f'<div class="saas-nav-group-label">{_escape(group["group"])}</div>')
+                    _render_html(f'<div class="saas-nav-group-label">{_escape(group.get("label") or group["group"])}</div>')
                     for label, path, icon in items:
                         if _page_exists(path):
                             st.page_link(path, label=label, icon=icon)
