@@ -1035,8 +1035,8 @@ section[data-testid="stSidebar"] label{color:#D0D0D0!important}
 .dbx-footer-accent{height:2px;width:30px;background:var(--edip-brand);margin:0 0 .65rem;border-radius:3px}
 
 /* Shared page hierarchy and content surfaces across all app pages */
-.ai-page-header{background:#FFF!important;border:1px solid #E2E5E9!important;border-left:4px solid var(--edip-brand)!important;border-radius:7px!important;padding:1.15rem 1.35rem!important;margin:0 0 1.25rem!important;box-shadow:0 1px 2px rgba(20,24,28,.035)!important}
-.ai-page-title{color:#202124!important;font-size:1.6rem!important;font-weight:650!important;letter-spacing:-.035em!important}
+.ai-page-header{background:#FFF!important;border:1px solid #E2E5E9!important;border-left:4px solid var(--edip-brand)!important;border-radius:7px!important;padding:.8rem 1.1rem!important;margin:0 0 1rem!important;box-shadow:0 1px 2px rgba(20,24,28,.035)!important}
+.ai-page-title{color:#202124!important;font-size:1.32rem!important;font-weight:650!important;letter-spacing:-.03em!important;line-height:1.2!important}
 .ai-page-eyebrow{color:#BC432F!important;font-size:.65rem!important;font-weight:700!important;letter-spacing:.1em!important}
 .ai-page-desc{color:#707780!important;font-size:.84rem!important;line-height:1.55!important}
 .ai-page-meta{display:flex!important;align-items:center!important;gap:.45rem!important;flex-wrap:wrap!important}
@@ -1125,23 +1125,23 @@ section[data-testid="stSidebar"] div[data-testid="stPageLink"] a span {
 
 /* Final layout fixes from the review: keep the Streamlit toolbar usable, anchor sidebar furniture, and prevent KPI collisions. */
 header[data-testid="stHeader"] {
-    height: 3.25rem !important;
-    min-height: 3.25rem !important;
-    background: #FFFFFF !important;
+    height: 0 !important;
+    min-height: 0 !important;
+    background: transparent !important;
     pointer-events: none !important;
     z-index: 120 !important;
 }
 header[data-testid="stHeader"] > div {
-    height: 3.25rem !important;
-    min-height: 3.25rem !important;
+    height: 0 !important;
+    min-height: 0 !important;
 }
 header[data-testid="stHeader"] * { pointer-events: auto !important; }
 .main .block-container,
 div[data-testid="stMainBlockContainer"],
 .stMainBlockContainer {
-    padding-top: 4.25rem !important;
+    padding-top: 0.5rem !important;
 }
-div[class*="st-key-databricks_workspace_topbar"] { top: 3.25rem !important; }
+div[class*="st-key-databricks_workspace_topbar"] { top: 0.35rem !important; }
 
 header[data-testid="stSidebarHeader"] button,
 div[data-testid="stSidebarHeader"] button,
@@ -1218,7 +1218,7 @@ section[data-testid="stSidebar"] .saas-sidebar-footer {
 @media (max-width: 640px) {
     .main .block-container,
     div[data-testid="stMainBlockContainer"],
-    .stMainBlockContainer { padding-top: 3.8rem !important; }
+    .stMainBlockContainer { padding-top: 0.5rem !important; }
 }
 
 /* Sidebar spacing and avatar refinements from visual review */
