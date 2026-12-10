@@ -553,9 +553,14 @@ def chart_card(
     subtitle: Optional[str] = None,
     badge: Optional[str] = None,
     badge_tone: str = "neutral",
+    height: Optional[int] = None,
 ):
-    """Context manager wrapping charts or tables inside a styled AI Studio card."""
-    with st.container(border=True):
+    """Context manager wrapping charts or tables inside a styled AI Studio card.
+
+    `height` pins the card to a fixed pixel height (content scrolls if it
+    overflows) so side-by-side cards can be forced to equal heights.
+    """
+    with st.container(border=True, height=height):
         render_section_header(
             title=title,
             subtitle=subtitle,

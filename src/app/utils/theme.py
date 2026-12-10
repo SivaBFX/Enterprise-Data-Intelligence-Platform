@@ -691,9 +691,12 @@ div[data-testid="stTextArea"] textarea::placeholder { color: var(--edip-muted) !
     border: 1px solid var(--edip-border);
     border-left: 3px solid var(--edip-secondary);
     border-radius: 8px;
-    padding: 12px 14px;
+    padding: 16px 18px;
     box-shadow: var(--edip-shadow-card);
 }
+/* Roomier stacked insight cards inside the fixed-height insights card */
+.ai-insight-card { margin-bottom: 14px; }
+.ai-insight-card:last-child { margin-bottom: 0; }
 /* Brief cards: equal height in a grid row, link pill pinned to the bottom */
 .ai-decision-card {
     display: flex; flex-direction: column;

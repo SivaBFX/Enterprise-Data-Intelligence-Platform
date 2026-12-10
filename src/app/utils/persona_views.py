@@ -2562,6 +2562,7 @@ def _render_dataset_registry_card(
     dataset_rows: List[Tuple[str, Dict[str, Any]]],
     refresh_key: str,
     clear_fns: List[Any],
+    height: Optional[int] = None,
 ) -> None:
     """Render scoped Delta freshness metadata for the active persona's Gold tables only."""
     with chart_card(
@@ -2569,6 +2570,7 @@ def _render_dataset_registry_card(
         subtitle="Unity Catalog Delta Lake metadata for tables accessible to this persona",
         badge="OBO Unity Catalog",
         badge_tone="success",
+        height=height,
     ):
         rows = []
         for label, payload in dataset_rows:
@@ -3404,7 +3406,8 @@ def render_portfolio_executive(auth_ctx: AuthorizationContext) -> None:
             subtitle="Deterministic calculations from Gold portfolio and market tables",
             badge="Strategic Risks",
             badge_tone="info",
-        ):
+            height=350,
+    ):
             rev_txt = f"{rev_delta:+.1f}% MoM" if rev_delta is not None else "baseline month"
             noi_txt = f"{noi_delta:+.1f}% MoM" if noi_delta is not None else "baseline month"
             render_insight_card(
@@ -3432,6 +3435,7 @@ def render_portfolio_executive(auth_ctx: AuthorizationContext) -> None:
             dataset_rows,
             refresh_key="refresh_portfolio_exec_data",
             clear_fns=[load_portfolio_kpis_dataset, load_market_monthly_dataset],
+            height=350,
         )
 
     render_persona_platform_tiles(
