@@ -1530,9 +1530,11 @@ section[data-testid="stSidebar"] div[class*="st-key-workspace_sidebar_groups"] >
     display: flex !important;
     flex: 1 1 auto !important;
     flex-direction: column !important;
-    justify-content: space-between !important;
+    /* Cluster groups at the top (like the Databricks nav) with a steady
+       gap instead of stretching them across the full sidebar height. */
+    justify-content: flex-start !important;
     align-items: stretch !important;
-    gap: 0 !important;
+    gap: 1.05rem !important;
     padding: 0.1rem 0 0.25rem !important;
     overflow: hidden !important;
 }
@@ -1549,23 +1551,23 @@ section[data-testid="stSidebar"] div[class*="st-key-workspace_sidebar_group_"] >
     gap: 0 !important;
 }
 section[data-testid="stSidebar"] .saas-nav-group-label {
-    padding: 0.28rem 0.55rem 0.08rem !important;
+    padding: 0.5rem 0.55rem 0.26rem !important;
     line-height: 1.1 !important;
-    font-size: 0.59rem !important;
+    font-size: 0.68rem !important;
 }
 section[data-testid="stSidebar"] div[data-testid="stPageLink"] {
-    margin: 0 !important;
+    margin: 2px 0 !important;
     padding: 0 !important;
 }
 section[data-testid="stSidebar"] div[data-testid="stPageLink"] a {
-    min-height: 27px !important;
-    height: 27px !important;
-    padding: 0 0.55rem !important;
-    gap: 0.48rem !important;
+    min-height: 34px !important;
+    height: 34px !important;
+    padding: 0 0.7rem !important;
+    gap: 0.6rem !important;
 }
 section[data-testid="stSidebar"] div[data-testid="stPageLink"] a p,
 section[data-testid="stSidebar"] div[data-testid="stPageLink"] a span {
-    font-size: 0.71rem !important;
+    font-size: 0.8rem !important;
     line-height: 1.1 !important;
 }
 section[data-testid="stSidebar"] .saas-sidebar-footer { display: none !important; }
@@ -1576,14 +1578,29 @@ section[data-testid="stSidebar"] .dbx-sidebar-fill { display: none !important; }
         padding-bottom: 0.38rem !important;
     }
     section[data-testid="stSidebar"] .saas-nav-group-label {
-        padding-top: 0.18rem !important;
-        padding-bottom: 0.04rem !important;
-        font-size: 0.56rem !important;
+        padding-top: 0.3rem !important;
+        padding-bottom: 0.12rem !important;
+        font-size: 0.62rem !important;
     }
     section[data-testid="stSidebar"] div[data-testid="stPageLink"] a {
-        min-height: 24px !important;
-        height: 24px !important;
-        font-size: 0.68rem !important;
+        min-height: 30px !important;
+        height: 30px !important;
+        font-size: 0.74rem !important;
+    }
+}
+/* Short viewports: step the roomy rows down so Governance and System & Health
+   stay visible (the sidebar never scrolls, it clips). */
+@media (max-height: 640px) {
+    section[data-testid="stSidebar"] .saas-nav-group-label {
+        padding-top: 0.22rem !important;
+        padding-bottom: 0.08rem !important;
+        font-size: 0.6rem !important;
+    }
+    section[data-testid="stSidebar"] div[class*="st-key-workspace_sidebar_groups"] > div[data-testid="stVerticalBlock"] { gap: 0.55rem !important; }
+    section[data-testid="stSidebar"] div[data-testid="stPageLink"] a {
+        min-height: 26px !important;
+        height: 26px !important;
+        font-size: 0.72rem !important;
     }
 }
 
