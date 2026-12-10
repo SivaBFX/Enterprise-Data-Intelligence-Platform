@@ -38,6 +38,10 @@ from utils.ui import render_empty_state, render_section_header, status_badge_htm
 DOMAIN_CAPEX = "capex"
 DOMAIN_MAINTENANCE = "maintenance"
 DOMAIN_CORRECTIVE_ACTION = "corrective_action"
+# Rule-based Decision Queue proposals (persona pages). Page-agnostic: the same
+# proposal surfaces on several persona pages, so it binds like "inbox" instead
+# of a single page path.
+DOMAIN_DECISION_QUEUE = "decision_queue"
 
 DOMAIN_TO_PAGE: Dict[str, str] = {
     DOMAIN_CAPEX: "pages/05_Investment_CapEx.py",
@@ -238,7 +242,7 @@ def _require_valid_auth_for_domain(
 ) -> str:
     """Fail-closed validation of user identity, active persona, and domain page access."""
     expected_page = DOMAIN_TO_PAGE.get(domain)
-    if expected_page is None and domain != "inbox":
+    if expected_page is None and domain not in ("inbox", DOMAIN_DECISION_QUEUE):
         raise ValueError(f"Unsupported approval domain: {domain!r}")
     if expected_page is not None and page_path is not None and page_path != expected_page:
         raise PermissionError(

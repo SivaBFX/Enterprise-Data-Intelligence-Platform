@@ -2187,6 +2187,92 @@ _DECISION_TO_STATUS = {
     "defer": "deferred",
 }
 
+# Store statuses that retire a decision-queue proposal from every surface.
+_DECISION_TERMINAL_STATUSES = {"approved", "rejected", "deferred", "withdrawn", "expired"}
+
+
+def _ensure_decision_request(
+    auth_ctx: AuthorizationContext,
+    persona: PersonaSpec,
+    item: Dict[str, Any],
+) -> str:
+    """Pre-seed an open decision proposal as a pending approval request.
+
+    Keeps the Approval Inbox in sync with the persona Decision Queue: while the
+    proposal is unsigned it exists as a pending ``decision_queue`` request, so
+    it counts under 'Awaiting my review' for every persona allowed to sign it.
+    Returns the stored status ('pending' or the terminal status once a decision
+    lands on either surface).
+    """
+    item_id = str(item.get("id") or "")
+    if not item_id:
+        return ""
+    request_id = f"decision_queue::{item_id}"
+    try:
+        existing = approval_store.load_request(request_id)
+    except Exception:
+        return ""
+    status = str((existing or {}).get("status") or "")
+    if existing is not None and status in _DECISION_TERMINAL_STATUSES:
+        return status
+
+    personas = [persona.key]
+    if existing is not None:
+        routing = existing.get("routing") or []
+        stage = routing[0] if routing else {}
+        personas = sorted(set((stage.get("personas") or []) + [persona.key]))
+
+    try:
+        approval_store.save_request(
+            {
+                "request_id": request_id,
+                "domain": "decision_queue",
+                "status": "pending",
+                "current_stage": 0,
+                "stage_approvals": {},
+                "stage_delegates": {},
+                "routing": [
+                    {
+                        "key": "decision_queue",
+                        "label": "Decision Queue sign-off",
+                        "personas": personas,
+                        "quorum": 1,
+                    }
+                ],
+                "payload": {
+                    "id": request_id,
+                    "domain": "decision_queue",
+                    "title": str(item.get("title") or item_id),
+                    "subtitle": str(item.get("summary") or ""),
+                    "primary_metric_label": "Estimated Impact",
+                    "primary_metric_value": str(item.get("impact") or "\u2014"),
+                    "secondary_metric_label": "Review owner",
+                    "secondary_metric_value": str(item.get("owner") or persona.full_title),
+                    "recommendation": str(item.get("guardrail") or item.get("summary") or ""),
+                    "page_label": str(item.get("page_label") or ""),
+                    "page_path": str(item.get("page_path") or ""),
+                    "persona": persona.key,
+                },
+                # System-proposed: leave submitted_by empty so the item never
+                # shows under 'My open submissions'.
+                "submitted_by": "",
+                "amount": 0.0,
+                "created_at": str(
+                    (existing or {}).get("created_at")
+                    or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+                ),
+            }
+        )
+    except Exception as exc:
+        record_event(
+            category="decision_queue",
+            target=item_id,
+            status="warning",
+            duration_ms=0.0,
+            detail=f"seed error={type(exc).__name__}",
+        )
+    return "pending"
+
 
 def _resolved_decision_slot(persona_key: str) -> str:
     """Session-state key holding the persona's decision ids resolved this session."""
@@ -2319,11 +2405,18 @@ def render_decision_queue(
         return
 
     persona = auth_ctx.active_persona
-    items = [
-        item
-        for item in filter_resolved_decisions(persona.key, decision_items)
-        if bool(item.get("is_actionable", False))
-    ]
+    resolved = resolved_decision_ids(persona.key)
+    items: List[Dict[str, Any]] = []
+    for item in filter_resolved_decisions(persona.key, decision_items):
+        if not bool(item.get("is_actionable", False)):
+            continue
+        # Mirror decisions made on either surface: seed pending proposals for
+        # the Approval Inbox and retire items already decided in the store.
+        store_status = _ensure_decision_request(auth_ctx, persona, item)
+        if store_status in _DECISION_TERMINAL_STATUSES:
+            resolved.add(str(item.get("id") or ""))
+            continue
+        items.append(item)
 
     render_section_header(
         title="Decision Queue",
@@ -2337,7 +2430,6 @@ def render_decision_queue(
     if not items:
         return
 
-    resolved = resolved_decision_ids(persona.key)
     roles = _DECISION_REVIEW_ROLES.get(persona.key, [persona.display_name, "Sales head"])
 
     for idx, item in enumerate(items):
