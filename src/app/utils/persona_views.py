@@ -2224,12 +2224,14 @@ def _log_decision_action(
 ) -> bool:
     """Append one decision-queue sign-off to the shared approval audit log.
 
-    Uses domain ``decision_queue`` in ``utils.approval_store`` — an audit trail
-    only. This never creates or mutates the multi-stage approval workflow
-    requests governed by ``utils.approvals`` (strict placement contract).
-    Returns True when the event was persisted.
+    Uses domain ``decision_queue`` in ``utils.approval_store``. Also persists a
+    terminal request record (single row, no workflow stages) so the Approval
+    Inbox can reflect decision-queue outcomes; it never creates a multi-stage
+    workflow request of the kind governed by ``utils.approvals``.
+    Returns True when the sign-off was persisted.
     """
     item_id = str(item.get("id") or "decision")
+    request_id = f"decision_queue::{item_id}"
     date_txt = (
         review_date.strftime("%d-%m-%Y")
         if hasattr(review_date, "strftime")
@@ -2238,7 +2240,7 @@ def _log_decision_action(
     try:
         approval_store.append_event(
             {
-                "request_id": f"decision_queue::{item_id}",
+                "request_id": request_id,
                 "domain": "decision_queue",
                 "action": action,
                 "actor_id": str(auth_ctx.identity.cache_key or "anonymous"),
@@ -2248,6 +2250,32 @@ def _log_decision_action(
                 "to_status": _DECISION_TO_STATUS.get(action, action),
                 "stage_key": "decision_queue",
                 "comment": f"review_by={date_txt}; {comment}".strip("; ")[:500],
+            }
+        )
+        # Persist the outcome so list_inbox_requests() sees it; the inbox reads
+        # approval_requests, and events alone were invisible there.
+        approval_store.save_request(
+            {
+                "request_id": request_id,
+                "domain": "decision_queue",
+                "status": _DECISION_TO_STATUS.get(action, action),
+                "current_stage": 0,
+                "stage_approvals": {},
+                "stage_delegates": {},
+                "routing": [],
+                "payload": {
+                    "id": request_id,
+                    "domain": "decision_queue",
+                    "title": str(item.get("title") or item_id),
+                    "summary": str(item.get("summary") or ""),
+                    "impact": str(item.get("impact") or ""),
+                    "primary_metric_value": str(item.get("impact") or ""),
+                    "persona": persona.key,
+                    "role": str(role or persona.display_name),
+                },
+                "submitted_by": str(auth_ctx.identity.cache_key or "anonymous"),
+                "amount": 0.0,
+                "created_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             }
         )
     except Exception as exc:
