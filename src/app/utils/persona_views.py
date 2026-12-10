@@ -3718,10 +3718,15 @@ def render_asset_manager(auth_ctx: AuthorizationContext) -> None:
     with st.container(border=True):
         f1, f2, f3, f4 = st.columns([2.2, 1.3, 1.3, 1.1])
         with f1:
-            search_prop = st.text_input(
-                "Search Property ID, Market, or Type",
+            # Searchable dropdown of every available property ID (type-to-filter);
+            # the filter applies immediately, no submit button needed.
+            property_ids = ["All Properties"] + sorted(
+                df["property_id"].dropna().astype(str).unique().tolist()
+            )
+            search_prop = st.selectbox(
+                "Search Property ID",
+                property_ids,
                 key="asset_mgr_search",
-                placeholder="Search Property ID, e.g. PROP-001...",
                 label_visibility="collapsed",
             )
         with f2:
@@ -3755,7 +3760,7 @@ def render_asset_manager(auth_ctx: AuthorizationContext) -> None:
     else:
         filtered = apply_property_filters(
             df=df,
-            search_query=search_prop,
+            search_query="" if search_prop == "All Properties" else search_prop,
             selected_market=selected_market,
             selected_type=selected_type,
             selected_bedrooms=selected_bedrooms,
