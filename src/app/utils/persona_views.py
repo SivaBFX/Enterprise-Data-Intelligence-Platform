@@ -2195,6 +2195,7 @@ def _ensure_decision_request(
     auth_ctx: AuthorizationContext,
     persona: PersonaSpec,
     item: Dict[str, Any],
+    reset: bool = False,
 ) -> str:
     """Pre-seed an open decision proposal as a pending approval request.
 
@@ -2213,7 +2214,8 @@ def _ensure_decision_request(
     except Exception:
         return ""
     status = str((existing or {}).get("status") or "")
-    if existing is not None and status in _DECISION_TERMINAL_STATUSES:
+    # reset=True (Undo decision) forces a terminal record back to pending.
+    if not reset and existing is not None and status in _DECISION_TERMINAL_STATUSES:
         return status
 
     personas = [persona.key]
@@ -2439,8 +2441,9 @@ def _render_decided_proposals(
                             "comment": "Decision undone from the Decision Queue.",
                         }
                     )
-                    # Reset the record to pending (re-seeds routing/payload).
-                    _ensure_decision_request(auth_ctx, persona, item)
+                    # Force the terminal record back to pending (re-seeds
+                    # routing/payload so the queue and inbox reopen it).
+                    _ensure_decision_request(auth_ctx, persona, item, reset=True)
                     resolved.discard(item_id)
                     st.toast("Decision undone — proposal reopened for sign-off.")
                     st.rerun()
@@ -2472,16 +2475,23 @@ def render_decision_queue(
     resolved = resolved_decision_ids(persona.key)
     items: List[Dict[str, Any]] = []
     decided: List[Tuple[Dict[str, Any], str]] = []
-    for item in filter_resolved_decisions(persona.key, decision_items):
+    # Walk every actionable proposal (NOT the session-filtered list): items
+    # decided in this session must still reach the decided section below.
+    for item in list(decision_items or []):
         if not bool(item.get("is_actionable", False)):
             continue
+        item_id = str(item.get("id") or "")
         # Mirror decisions made on either surface: seed pending proposals for
         # the Approval Inbox and retire items already decided in the store.
         store_status = _ensure_decision_request(auth_ctx, persona, item)
         if store_status in _DECISION_TERMINAL_STATUSES:
-            resolved.add(str(item.get("id") or ""))
+            resolved.add(item_id)
             # Keep the card visible, but as a decided record with its status.
             decided.append((item, store_status))
+            continue
+        if item_id in resolved:
+            # Decided this session but the store write did not stick; keep it
+            # out of the actionable queue until the record catches up.
             continue
         items.append(item)
 
