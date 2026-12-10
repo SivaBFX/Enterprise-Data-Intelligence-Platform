@@ -1034,12 +1034,6 @@ header[data-testid="stSidebarHeader"],div[data-testid="stSidebarHeader"]{backgro
 .saas-brand-icon{width:34px!important;height:34px!important;border-radius:7px!important;background:var(--edip-brand)!important;box-shadow:none!important}
 .saas-brand-title{color:#F4F4F5!important;font-size:.86rem!important}.saas-brand-subtitle{color:#9A9A9A!important;font-size:.66rem!important}
 .saas-nav-group-label{color:#8A919C!important;font-size:.72rem!important;font-weight:500!important;letter-spacing:.02em!important;text-transform:none!important;padding:.85rem .65rem .4rem!important}
-/* Databricks-style red "+ New" quick action under the brand block. */
-section[data-testid="stSidebar"] div[class*="st-key-workspace_sidebar_new_button"]{margin:.6rem 0 .3rem!important}
-section[data-testid="stSidebar"] div[class*="st-key-workspace_sidebar_new_button"] div[data-testid="stPageLink"] a{background:#2A1512!important;border:1px solid #6B2A20!important;border-radius:6px!important;color:#FF6B57!important;min-height:36px!important;height:36px!important;padding:0 .75rem!important;font-weight:650!important}
-section[data-testid="stSidebar"] div[class*="st-key-workspace_sidebar_new_button"] div[data-testid="stPageLink"] a p,section[data-testid="stSidebar"] div[class*="st-key-workspace_sidebar_new_button"] div[data-testid="stPageLink"] a span{color:#FF6B57!important;font-size:.8rem!important;font-weight:650!important}
-section[data-testid="stSidebar"] div[class*="st-key-workspace_sidebar_new_button"] div[data-testid="stPageLink"] a svg{color:#FF6B57!important}
-section[data-testid="stSidebar"] div[class*="st-key-workspace_sidebar_new_button"] div[data-testid="stPageLink"] a:hover{background:#3A1B15!important;border-color:#8A3A2C!important}
 section[data-testid="stSidebar"] div[data-testid="stPageLink"]{margin:2px 0!important}
 section[data-testid="stSidebar"] div[data-testid="stPageLink"] a{min-height:34px!important;height:34px!important;padding:0 .7rem!important;border:1px solid transparent!important;border-radius:6px!important;background:transparent!important;color:#C7CBD1!important;gap:.65rem!important}
 section[data-testid="stSidebar"] div[data-testid="stPageLink"] a p,section[data-testid="stSidebar"] div[data-testid="stPageLink"] a span{color:#C7CBD1!important;font-size:.8rem!important;font-weight:500!important}
