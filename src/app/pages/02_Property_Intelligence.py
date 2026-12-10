@@ -106,24 +106,20 @@ def main() -> None:
             status_tone="success",
         )
 
+        # Searchable dropdown of every available property ID (type-to-filter);
+        # the filter applies immediately, no submit button needed.
+        property_ids = ["All Properties"] + sorted(
+            df["property_id"].dropna().astype(str).unique().tolist()
+        )
         with st.container(border=True):
             f1, f2, f3, f4 = st.columns([2.6, 1.4, 1.4, 1.2])
             with f1:
-                with st.form(key="property_search_form", border=False):
-                    s_input_col, s_btn_col = st.columns([4.0, 1.3])
-                    with s_input_col:
-                        search_input = st.text_input(
-                            "Search Property ID, Market, or Type",
-                            value=st.session_state.get("prop_search_term", ""),
-                            placeholder="Search Property ID, e.g. PROP-001...",
-                            label_visibility="collapsed",
-                        )
-                    with s_btn_col:
-                        search_submitted = st.form_submit_button(
-                            "Search", type="primary", width="stretch"
-                        )
-                    if search_submitted:
-                        st.session_state["prop_search_term"] = search_input
+                selected_property = st.selectbox(
+                    "Search Property ID",
+                    property_ids,
+                    key="prop_search_select",
+                    label_visibility="collapsed",
+                )
             with f2:
                 markets = ["All Markets"] + sorted(df["market_name"].dropna().unique().tolist())
                 selected_market = st.selectbox("Market", markets, label_visibility="collapsed")
@@ -143,7 +139,7 @@ def main() -> None:
                     ),
                 )
 
-        active_query = search_input or st.session_state.get("prop_search_term", "")
+        active_query = "" if selected_property == "All Properties" else selected_property
         filtered = _apply_property_filters(
             df=df,
             search_query=active_query,
