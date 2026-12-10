@@ -106,12 +106,18 @@ def main() -> None:
             status_tone="success",
         )
 
+        # Searchable dropdown of every available property ID (type-to-filter);
+        # the filter applies immediately, no submit button needed.
+        property_ids = ["All Properties"] + sorted(
+            df["property_id"].dropna().astype(str).unique().tolist()
+        )
         with st.container(border=True):
             f1, f2, f3 = st.columns([1.6, 1.2, 1.2])
             with f1:
-                search_prop = st.text_input(
+                selected_property = st.selectbox(
                     "Search Property ID",
-                    placeholder="Search Property ID, e.g. PROP-025...",
+                    property_ids,
+                    key="capex_search_select",
                     label_visibility="collapsed",
                 )
             with f2:
@@ -126,8 +132,8 @@ def main() -> None:
             filtered = filtered[filtered["market_name"] == selected_market]
         if selected_category != "All Categories":
             filtered = filtered[filtered["category"] == selected_category]
-        if search_prop.strip():
-            filtered = filtered[filtered["property_id"].astype(str).str.contains(search_prop.strip(), case=False, regex=False)]
+        if selected_property != "All Properties":
+            filtered = filtered[filtered["property_id"].astype(str) == selected_property]
 
         render_section_header(
             title="Capital Investment Summary",
