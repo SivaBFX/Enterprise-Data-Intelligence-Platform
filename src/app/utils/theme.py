@@ -930,6 +930,16 @@ div[data-testid="stColumn"] div[data-testid="stVerticalBlock"] div[data-testid="
     flex: 1 0 auto !important;
     height: auto !important;
 }
+/* Side-by-side cards match heights: the bordered container inside a column
+   stretches to the tallest sibling instead of hugging its own content. */
+div[data-testid="stColumn"] > div[data-testid="stVerticalBlock"] > div[data-testid="stElementContainer"] {
+    display: flex !important;
+    flex-direction: column !important;
+}
+div[data-testid="stColumn"] > div[data-testid="stVerticalBlock"] > div[data-testid="stElementContainer"] > div[data-testid="stVerticalBlock"] {
+    flex: 1 0 auto !important;
+    height: auto !important;
+}
 
 /* ============ 17. Persona workspace: tiles, queues, detail headers ============ */
 .ai-tile-head {
