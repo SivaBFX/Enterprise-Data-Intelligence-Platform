@@ -2384,10 +2384,21 @@ def _log_decision_action(
     return True
 
 
-def _render_decided_proposals(decided: List[Tuple[Dict[str, Any], str]]) -> None:
-    """Show proposals already decided in the approval store, with their status."""
+def _render_decided_proposals(
+    auth_ctx: AuthorizationContext,
+    persona: PersonaSpec,
+    decided: List[Tuple[Dict[str, Any], str]],
+    resolved: set,
+) -> None:
+    """Show proposals already decided in the approval store, with their status.
+
+    Each decided card carries an ``Undo decision`` action that reopens the
+    proposal: the store record returns to pending, an audit event records the
+    undo, and the card re-enters the actionable queue.
+    """
     status_tones = {"approved": "success", "rejected": "danger", "deferred": "warning"}
     for item, status in decided:
+        item_id = str(item.get("id") or "")
         label = status.replace("_", " ").capitalize()
         tone = status_tones.get(status, "neutral")
         with st.container(border=True):
@@ -2404,6 +2415,37 @@ def _render_decided_proposals(decided: List[Tuple[Dict[str, Any], str]]) -> None
                 f'<div class="ai-queue-sub">{html.escape(str(item.get("summary", "")))}</div>',
                 unsafe_allow_html=True,
             )
+            undo_col, _spacer = st.columns([0.55, 3])
+            with undo_col:
+                undo_clicked = st.button(
+                    "Undo decision",
+                    key=f"dq_undo_{persona.key}_{item_id}",
+                    width="stretch",
+                )
+            if undo_clicked:
+                request_id = f"decision_queue::{item_id}"
+                try:
+                    approval_store.append_event(
+                        {
+                            "request_id": request_id,
+                            "domain": "decision_queue",
+                            "action": "undo",
+                            "actor_id": str(auth_ctx.identity.cache_key or "anonymous"),
+                            "actor_persona": persona.key,
+                            "actor_name": persona.display_name,
+                            "from_status": status,
+                            "to_status": "pending",
+                            "stage_key": "decision_queue",
+                            "comment": "Decision undone from the Decision Queue.",
+                        }
+                    )
+                    # Reset the record to pending (re-seeds routing/payload).
+                    _ensure_decision_request(auth_ctx, persona, item)
+                    resolved.discard(item_id)
+                    st.toast("Decision undone — proposal reopened for sign-off.")
+                    st.rerun()
+                except Exception as exc:
+                    st.error(f"Could not undo the decision: {exc}")
 
 
 def render_decision_queue(
@@ -2570,7 +2612,7 @@ def render_decision_queue(
                     st.rerun()
 
     if decided:
-        _render_decided_proposals(decided)
+        _render_decided_proposals(auth_ctx, persona, decided, resolved)
 
 
 def render_persona_platform_tiles(
