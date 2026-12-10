@@ -2591,7 +2591,12 @@ def _render_dataset_registry_card(
                     "Freshness": freshness_str,
                 }
             )
-        st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True)
+        # st.table renders a container-width HTML table; st.dataframe's glide
+        # grid enforces ~150px minimum columns and overflows this narrow card.
+        try:
+            st.table(pd.DataFrame(rows), hide_index=True)
+        except TypeError:  # older st.table without hide_index
+            st.table(pd.DataFrame(rows))
         if st.button("Refresh Authorized Data", key=refresh_key, width="stretch"):
             for fn in clear_fns:
                 if hasattr(fn, "clear"):
