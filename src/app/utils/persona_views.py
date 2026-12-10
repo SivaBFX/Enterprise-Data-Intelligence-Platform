@@ -3291,6 +3291,7 @@ def render_portfolio_executive(auth_ctx: AuthorizationContext) -> None:
             subtitle="Monthly portfolio top-line revenue vs. net operating income ($)",
             badge=f"{len(portfolio_df)} Months",
             badge_tone="neutral",
+            height=400,
         ):
             st.line_chart(
                 trend_df[["total_rental_revenue", "total_noi"]].rename(
@@ -3309,6 +3310,7 @@ def render_portfolio_executive(auth_ctx: AuthorizationContext) -> None:
             subtitle="Monthly weighted occupancy (%) with the portfolio average as reference",
             badge=f"Avg {avg_occ:.2f}%",
             badge_tone="success" if avg_occ >= 90 else "warning",
+            height=400,
         ):
             occ_df = portfolio_df[["month_year", "occupancy_pct"]].sort_values("month_year")
             y_lo = max(0.0, float(occ_df["occupancy_pct"].min()) - 2.0)
