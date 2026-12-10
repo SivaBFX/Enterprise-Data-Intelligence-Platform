@@ -955,8 +955,11 @@ div[data-testid="stColumn"] div[data-testid="stVerticalBlock"] div[data-testid="
     font-size: 0.76rem; color: var(--edip-secondary); margin-bottom: 6px;
 }
 .ai-detail-title {
-    font-size: 1.15rem; font-weight: 700; color: var(--edip-ink);
-    letter-spacing: -0.01em; margin: 2px 0 6px 0; line-height: 1.3;
+    /* !important required: Streamlit 1.68 styles headings via nested wrapper
+       selectors (& h2, specificity 0,1,1) that out-specify this class rule. */
+    font-size: 1.15rem !important; font-weight: 700 !important; color: var(--edip-ink);
+    letter-spacing: -0.01em; margin: 2px 0 6px 0 !important; line-height: 1.3 !important;
+    padding: 0 !important;
 }
 .ai-detail-sub {
     font-size: 0.83rem; color: var(--edip-secondary);
