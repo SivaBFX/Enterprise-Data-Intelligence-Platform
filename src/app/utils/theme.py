@@ -1779,62 +1779,26 @@ section[data-testid="stSidebar"] .dbx-sidebar-fill { display: none !important; }
         width: auto !important;
     }
 }
-/* Persona perspective picker: compact select inside the sticky topbar,
-   visually matching the 26px sync chip beside it. */
-.st-key-topbar_persona_select {
-    flex: 0 0 auto !important;
-    width: auto !important;
-    min-width: min-content;
+/* Persona perspective picker: compact select at the top of the sidebar,
+   above the navigation groups — a Databricks-style workspace switcher. */
+.st-key-sidebar_persona_select {
+    width: 100% !important;
+    margin: 0.15rem 0 0.7rem;
 }
-.st-key-topbar_persona_select label { display: none !important; }
-.st-key-topbar_persona_select div[data-baseweb="select"] > div {
-    min-height: 26px !important;
-    height: 26px !important;
+.st-key-sidebar_persona_select label { display: none !important; }
+.st-key-sidebar_persona_select div[data-baseweb="select"] > div {
+    min-height: 28px !important;
+    height: 28px !important;
     border: 1px solid #D9DDE2 !important;
     border-radius: 6px !important;
     background: #FFF !important;
-    font-size: 0.68rem !important;
-    padding: 0 0.45rem !important;
+    font-size: 0.7rem !important;
+    padding: 0 0.5rem !important;
 }
-.st-key-topbar_persona_select div[data-baseweb="select"] svg {
+.st-key-sidebar_persona_select div[data-baseweb="select"] svg {
     width: 11px;
     height: 11px;
     color: #676D75;
-}
-/* Topbar rows: flexible layout — each control shrink-wraps to its own
-   content (labels can never truncate), the brand block absorbs leftover
-   width, the controls cluster hugs the right edge, and every row stays
-   vertically centered on one line (wrapping cleanly on narrow screens). */
-.st-key-databricks_workspace_topbar div[data-testid="stHorizontalBlock"] {
-    display: flex !important;
-    flex-wrap: wrap !important;
-    align-items: center !important;
-    gap: 0.4rem !important;
-    row-gap: 0.3rem;
-}
-.st-key-databricks_workspace_topbar div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] {
-    flex: 0 0 auto !important;
-    width: auto !important;
-    min-width: 0 !important;
-    justify-content: center !important;
-}
-/* Brand column (the one holding .dbx-topbar-brand) grows to absorb slack;
-   its own overflow rules keep breadcrumbs from pushing controls out. */
-.st-key-databricks_workspace_topbar div[data-testid="stHorizontalBlock"]:has(.dbx-topbar-brand) > div[data-testid="stColumn"]:first-child {
-    flex: 1 1 auto !important;
-}
-/* Controls cluster (the row containing the persona select) pins right. */
-.st-key-databricks_workspace_topbar div[data-testid="stHorizontalBlock"]:has(.st-key-topbar_persona_select) {
-    margin-left: auto !important;
-    justify-content: flex-end !important;
-}
-/* Sync chip: size to its label so "Gold Layer · Live Sync" never clips. */
-.st-key-databricks_workspace_topbar div.stButton > button {
-    width: auto !important;
-    min-width: max-content !important;
-}
-.st-key-databricks_workspace_topbar div[data-baseweb="select"] > div {
-    white-space: nowrap;
 }
 '''
 def get_theme_css() -> str:

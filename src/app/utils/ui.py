@@ -210,6 +210,8 @@ def _render_nav_item(
 def render_sidebar(
     active_page: str = "Executive Overview",
     allowed_pages: Optional[Collection[str]] = None,
+    active_persona: Any = None,
+    authorized_personas: Optional[Collection[Any]] = None,
 ) -> None:
     """Render authorized navigation destinations distributed over the full sidebar height."""
     allowed_set = set(allowed_pages) if allowed_pages is not None else None
@@ -240,6 +242,42 @@ def render_sidebar(
             '</div>'
         )
 
+        persona_list = list(authorized_personas) if authorized_personas else []
+        if len(persona_list) > 1:
+            names = [str(getattr(p, "display_name", "") or "") for p in persona_list]
+            names = [n for n in names if n]
+            label_by_name = {
+                str(getattr(p, "display_name", "") or ""): " ".join(
+                    part
+                    for part in (str(getattr(p, "icon", "") or ""), str(getattr(p, "display_name", "") or ""))
+                    if part
+                )
+                for p in persona_list
+            }
+            active_name = (
+                str(getattr(active_persona, "display_name", "") or "") or None
+                if active_persona is not None
+                else None
+            )
+            selected = st.selectbox(
+                "Perspective",
+                names,
+                index=names.index(active_name) if active_name in names else 0,
+                key="sidebar_persona_select",
+                label_visibility="collapsed",
+                format_func=lambda name: label_by_name.get(name, name),
+            )
+            if active_name is not None and selected != active_name:
+                st.session_state["ai_active_persona"] = selected
+                for _stale_key in (
+                    "genie_last_response",
+                    "genie_conversation_id",
+                    "genie_home_pending",
+                    "genie_question_input",
+                ):
+                    st.session_state.pop(_stale_key, None)
+                st.rerun()
+
         with st.container(key="workspace_sidebar_groups"):
             for group, items in visible_groups:
                 slug = "".join(ch.lower() if ch.isalnum() else "_" for ch in group["group"]).strip("_")
@@ -266,16 +304,8 @@ def render_top_navigation(
     user_initials: str = "SM",
     user_display: Optional[str] = None,
     active_role_label: Optional[str] = None,
-    persona_items: Optional[List[Mapping[str, str]]] = None,
-    active_persona_name: Optional[str] = None,
 ) -> None:
-    """Render the product workspace bar with page path, refresh, and user context.
-
-    When ``persona_items`` holds more than one authorized persona, a compact
-    perspective dropdown sits between the sync chip and the user avatar; picking
-    another persona switches it app-wide (same behavior as the old home-page
-    switcher: genie conversation state is cleared, then the script reruns).
-    """
+    """Render the product workspace bar with page path, refresh, and user context."""
     crumbs = breadcrumbs or ["Residential Property Intelligence", current_page]
     crumbs_html = " <span class='dbx-crumb-separator'>›</span> ".join(
         f"<span class='dbx-crumb-current'>{_escape(c)}</span>" if i == len(crumbs) - 1
@@ -284,7 +314,7 @@ def render_top_navigation(
     )
 
     with st.container(key="databricks_workspace_topbar"):
-        left_col, right_col = st.columns([1.9, 1.0])
+        left_col, right_col = st.columns([2.4, 1.0])
         with left_col:
             _render_html(
                 '<div class="dbx-topbar-brand">'
@@ -301,43 +331,7 @@ def render_top_navigation(
                 '</div>'
             )
         with right_col:
-            has_switcher = bool(persona_items) and len(persona_items) > 1
-            if has_switcher:
-                persona_col, status_col, user_col = st.columns([1.5, 1.7, 0.45])
-            else:
-                persona_col = None
-                status_col, user_col = st.columns([2.8, 0.7])
-            if has_switcher and persona_col is not None:
-                with persona_col:
-                    names = [str(item.get("name", "")) for item in persona_items]
-                    names = [name for name in names if name]
-                    label_by_name = {
-                        str(item.get("name", "")): " ".join(
-                            part
-                            for part in (str(item.get("icon", "") or ""), str(item.get("name", "")))
-                            if part
-                        )
-                        for item in persona_items
-                    }
-                    active_name = active_persona_name if active_persona_name in names else None
-                    selected = st.selectbox(
-                        "Perspective",
-                        names,
-                        index=names.index(active_name) if active_name in names else 0,
-                        key="topbar_persona_select",
-                        label_visibility="collapsed",
-                        format_func=lambda name: label_by_name.get(name, name),
-                    )
-                    if active_name is not None and selected != active_name:
-                        st.session_state["ai_active_persona"] = selected
-                        for _stale_key in (
-                            "genie_last_response",
-                            "genie_conversation_id",
-                            "genie_home_pending",
-                            "genie_question_input",
-                        ):
-                            st.session_state.pop(_stale_key, None)
-                        st.rerun()
+            status_col, user_col = st.columns([2.8, 0.7])
             with status_col:
                 safe_key = "".join(ch if ch.isalnum() else "_" for ch in current_page)
                 sync_label = f"● {status_text}  ↻" if status_text else "● Live Sync  ↻"
@@ -439,29 +433,18 @@ def render_header(
     authorized_personas: Optional[Collection[Any]] = None,
 ) -> None:
     """Render the enterprise SaaS shell: light sidebar + top navigation."""
-    render_sidebar(active_page=active_page, allowed_pages=allowed_pages)
-    persona_items: Optional[List[Dict[str, str]]] = None
-    active_persona_name: Optional[str] = None
-    persona_list = list(authorized_personas) if authorized_personas else []
-    if len(persona_list) > 1:
-        persona_items = [
-            {
-                "name": str(getattr(persona, "display_name", "") or ""),
-                "icon": str(getattr(persona, "icon", "") or ""),
-            }
-            for persona in persona_list
-        ]
-        persona_items = [item for item in persona_items if item["name"]]
-        if active_persona is not None:
-            active_persona_name = str(getattr(active_persona, "display_name", "") or "") or None
+    render_sidebar(
+        active_page=active_page,
+        allowed_pages=allowed_pages,
+        active_persona=active_persona,
+        authorized_personas=authorized_personas,
+    )
     render_top_navigation(
         breadcrumbs=["Residential Property Intelligence", active_page],
         current_page=active_page,
         user_initials=user_initials or "SM",
         user_display=user_name,
         active_role_label=user_role,
-        persona_items=persona_items,
-        active_persona_name=active_persona_name,
     )
     # Floating Assistant (bottom-right pill + chat drawer) on every screen.
     # Imported here (not module level) to keep ui.py free of import cycles.
