@@ -1630,6 +1630,20 @@ section[data-testid="stSidebar"] .dbx-sidebar-fill { display: none !important; }
     .ai-kpi-top .ai-badge { font-size: 0.54rem !important; }
     .ai-kpi-caption, .ai-kpi-source { font-size: 0.6rem !important; }
 }
+
+/* Main content starts flush with the sidebar top: strip every top padding and
+   first-element offset in the main column chain so the workspace topbar sits
+   at the same line as the sidebar's brand block. */
+.main .block-container,
+div[data-testid="stMainBlockContainer"],
+.stMainBlockContainer { padding-top: 0 !important; }
+section[data-testid="stMain"],
+section[data-testid="stMain"] > div { padding-top: 0 !important; }
+div[data-testid="stMainBlockContainer"] div[data-testid="stVerticalBlockBorder"],
+div[data-testid="stMainBlockContainer"] div[data-testid="stVerticalBlock"] { padding-top: 0 !important; }
+div[data-testid="stMainBlockContainer"] div[data-testid="stVerticalBlock"] > div[data-testid="stElementContainer"]:first-child,
+div[data-testid="stMainBlockContainer"] > div[data-testid="stVerticalBlockBorder"] > div[data-testid="stVerticalBlock"] > div:first-child { margin-top: 0 !important; }
+div[class*="st-key-databricks_workspace_topbar"] { top: 0 !important; margin-top: 0 !important; }
 '''
 
 def get_theme_css() -> str:
