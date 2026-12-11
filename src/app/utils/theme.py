@@ -59,13 +59,14 @@ TOKENS: Dict[str, str] = {
     "shadow-lift": "0 6px 18px rgba(22, 35, 58, 0.08)",
 }
 
-# Chart accents for st.bar_chart / st.line_chart (Streamlit requires a literal hex,
-# so these are derived from TOKENS to keep a single source of truth).
+# Chart accents for st.bar_chart / st.line_chart (Streamlit requires a literal
+# hex). The palette is fixed to exactly two approved colors: brand red for the
+# primary series, deep teal for secondary/reference marks.
 CHART_COLORS: Dict[str, str] = {
-    "brand": TOKENS["brand"],
-    "info": TOKENS["info"],
-    "warning": TOKENS["warning"],
-    "muted": TOKENS["muted"],
+    "brand": "#eb2010",
+    "info": "#245261",
+    "warning": "#eb2010",
+    "muted": "#245261",
 }
 
 

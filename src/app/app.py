@@ -35,6 +35,28 @@ st.set_page_config(
     layout="wide",
 )
 
+# Static (non-scrolling) data tables: size st.dataframe to its content instead
+# of clipping it to a fixed preview height with an inner scrollbar. Wrapping
+# st.dataframe here in the main script covers every call site — in classic
+# multipage apps the main script runs before the selected page's script, and
+# the patch is on the shared streamlit module.
+_original_st_dataframe = st.dataframe
+
+
+def _static_st_dataframe(data=None, *args, **kwargs):
+    if kwargs.get("height") is None:
+        try:
+            n_rows = int(len(data))
+        except TypeError:
+            n_rows = 0
+        # Glide-grid rows are 35px with a ~38px header; +2px so the last row
+        # is never clipped (a clipped row would still scroll).
+        kwargs["height"] = 38 + 35 * n_rows + 2
+    return _original_st_dataframe(data, *args, **kwargs)
+
+
+st.dataframe = _static_st_dataframe
+
 
 def _render_authorized_hero_and_personas(
     auth_ctx: AuthorizationContext,
