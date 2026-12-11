@@ -244,39 +244,42 @@ def render_sidebar(
 
         persona_list = list(authorized_personas) if authorized_personas else []
         if len(persona_list) > 1:
-            names = [str(getattr(p, "display_name", "") or "") for p in persona_list]
-            names = [n for n in names if n]
-            label_by_name = {
-                str(getattr(p, "display_name", "") or ""): " ".join(
-                    part
-                    for part in (str(getattr(p, "icon", "") or ""), str(getattr(p, "display_name", "") or ""))
-                    if part
-                )
-                for p in persona_list
-            }
             active_name = (
                 str(getattr(active_persona, "display_name", "") or "") or None
                 if active_persona is not None
                 else None
             )
-            selected = st.selectbox(
-                "Perspective",
-                names,
-                index=names.index(active_name) if active_name in names else 0,
-                key="sidebar_persona_select",
-                label_visibility="collapsed",
-                format_func=lambda name: label_by_name.get(name, name),
-            )
-            if active_name is not None and selected != active_name:
-                st.session_state["ai_active_persona"] = selected
-                for _stale_key in (
-                    "genie_last_response",
-                    "genie_conversation_id",
-                    "genie_home_pending",
-                    "genie_question_input",
+            with st.container(key="sidebar_persona_switcher"):
+                trigger = active_persona if active_persona is not None else persona_list[0]
+                trigger_name = str(getattr(trigger, "display_name", "") or "Perspective")
+                with st.popover(
+                    trigger_name,
+                    icon=str(getattr(trigger, "icon", "") or ":material/switch_account:"),
+                    use_container_width=True,
                 ):
-                    st.session_state.pop(_stale_key, None)
-                st.rerun()
+                    for p in persona_list:
+                        p_name = str(getattr(p, "display_name", "") or "")
+                        if not p_name:
+                            continue
+                        is_active = active_name is not None and p_name == active_name
+                        option_key = p_name.lower().replace(" ", "_").replace("&", "and")
+                        if st.button(
+                            p_name,
+                            icon=str(getattr(p, "icon", "") or ""),
+                            key=f"sidebar_persona_opt_{option_key}",
+                            type="primary" if is_active else "secondary",
+                            width="stretch",
+                        ):
+                            if not is_active:
+                                st.session_state["ai_active_persona"] = p_name
+                                for _stale_key in (
+                                    "genie_last_response",
+                                    "genie_conversation_id",
+                                    "genie_home_pending",
+                                    "genie_question_input",
+                                ):
+                                    st.session_state.pop(_stale_key, None)
+                                st.rerun()
 
         with st.container(key="workspace_sidebar_groups"):
             for group, items in visible_groups:

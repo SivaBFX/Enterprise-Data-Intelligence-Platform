@@ -1779,26 +1779,88 @@ section[data-testid="stSidebar"] .dbx-sidebar-fill { display: none !important; }
         width: auto !important;
     }
 }
-/* Persona perspective picker: compact select at the top of the sidebar,
-   above the navigation groups — a Databricks-style workspace switcher. */
-.st-key-sidebar_persona_select {
+/* Persona perspective switcher: premium dark dropdown trigger at the top
+   of the sidebar (icon + persona name + chevron), opening a clean flyout
+   menu that lists every authorized persona with the active one highlighted
+   in the Databricks brand color. The flyout is portal-positioned by
+   Streamlit, so it can never be clipped by the sidebar. */
+.st-key-sidebar_persona_switcher {
     width: 100% !important;
     margin: 0.15rem 0 0.7rem;
 }
-.st-key-sidebar_persona_select label { display: none !important; }
-.st-key-sidebar_persona_select div[data-baseweb="select"] > div {
-    min-height: 28px !important;
-    height: 28px !important;
-    border: 1px solid #D9DDE2 !important;
-    border-radius: 6px !important;
-    background: #FFF !important;
+.st-key-sidebar_persona_switcher div[data-testid="stPopover"] button {
+    width: 100% !important;
+    min-height: 30px !important;
+    height: 30px !important;
+    display: flex !important;
+    align-items: center !important;
+    background: #23272E !important;
+    border: 1px solid #3A4048 !important;
+    border-radius: 8px !important;
+    color: #F2F3F5 !important;
     font-size: 0.7rem !important;
-    padding: 0 0.5rem !important;
+    font-weight: 600 !important;
+    padding: 0 0.55rem !important;
+    gap: 0.35rem;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2) !important;
 }
-.st-key-sidebar_persona_select div[data-baseweb="select"] svg {
-    width: 11px;
-    height: 11px;
-    color: #676D75;
+.st-key-sidebar_persona_switcher div[data-testid="stPopover"] button:hover {
+    background: #2B3038 !important;
+    border-color: #4A515B !important;
+}
+.st-key-sidebar_persona_switcher div[data-testid="stPopover"] button p {
+    color: #F2F3F5 !important;
+    font-size: 0.7rem !important;
+    font-weight: 600 !important;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.st-key-sidebar_persona_switcher div[data-testid="stPopover"] button svg {
+    width: 13px;
+    height: 13px;
+    flex: 0 0 13px;
+}
+.st-key-sidebar_persona_switcher div[data-testid="stPopover"] button::after {
+    content: "▾";
+    margin-left: auto;
+    font-size: 0.62rem;
+    opacity: 0.75;
+}
+/* Flyout menu rows (popover content portals to <body>, so these rules
+   target the popover body globally; the app uses no other popovers). */
+div[data-testid="stPopoverBody"] {
+    background: #FFF !important;
+    border: 1px solid #D9DDE2 !important;
+    border-radius: 10px !important;
+    box-shadow: 0 12px 32px rgba(15, 18, 22, 0.22) !important;
+    padding: 0.35rem !important;
+    min-width: 220px;
+}
+div[data-testid="stPopoverBody"] div[data-testid="stButton"] > button {
+    width: 100% !important;
+    min-height: 30px !important;
+    border: none !important;
+    border-radius: 6px !important;
+    background: transparent !important;
+    color: #26292E !important;
+    font-size: 0.72rem !important;
+    font-weight: 600 !important;
+    justify-content: flex-start !important;
+    padding: 0 0.45rem !important;
+    gap: 0.35rem;
+}
+div[data-testid="stPopoverBody"] div[data-testid="stButton"] > button:hover {
+    background: #F2F3F5 !important;
+}
+div[data-testid="stPopoverBody"] div[data-testid="stButton"] > button[kind="primary"],
+div[data-testid="stPopoverBody"] button[data-testid="stBaseButton-primary"] {
+    background: #FF3621 !important;
+    color: #FFF !important;
+}
+div[data-testid="stPopoverBody"] div[data-testid="stButton"] > button p {
+    font-size: 0.72rem !important;
+    font-weight: 600 !important;
 }
 '''
 def get_theme_css() -> str:
