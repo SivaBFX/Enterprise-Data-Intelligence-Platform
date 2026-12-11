@@ -1513,7 +1513,7 @@ section[data-testid="stSidebar"] .saas-sidebar-brand {
     height: auto !important;
     min-height: 0 !important;
     /* Brand block starts just below the sidebar's top edge. */
-    padding: 0.8rem 0.35rem 0.55rem !important;
+    padding: 1.6rem 0.35rem 0.55rem !important;
     margin: 0 0 0.2rem !important;
     border-bottom: 1px solid #343434 !important;
 }
