@@ -1512,11 +1512,14 @@ section[data-testid="stSidebar"] .saas-sidebar-brand {
     flex: 0 0 auto !important;
     height: auto !important;
     min-height: 0 !important;
-    /* Drop the brand block a bit below the top edge. */
-    padding: 4.6rem 0.35rem 0.55rem !important;
+    /* Brand block starts flush at the sidebar's top edge. */
+    padding: 0.3rem 0.35rem 0.55rem !important;
     margin: 0 0 0.2rem !important;
     border-bottom: 1px solid #343434 !important;
 }
+/* No extra headroom above the sidebar content, so the brand sits on the
+   sidebar's very top line. */
+section[data-testid="stSidebar"] div[data-testid="stSidebarContent"] { padding-top: 0 !important; }
 section[data-testid="stSidebar"] div[class*="st-key-workspace_sidebar_groups"] {
     position: relative !important;
     inset: auto !important;
