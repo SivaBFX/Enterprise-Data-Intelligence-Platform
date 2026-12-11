@@ -145,12 +145,12 @@ def _task_payload(run: Any) -> List[Dict[str, Any]]:
 
 
 @st.cache_data(ttl=300, show_spinner=False)
-def get_pipeline_status(cache_scope_key: str = "default") -> Dict[str, Any]:
+def _fetch_pipeline_status(cache_scope_key: str = "default") -> Dict[str, Any]:
     """Fetch pipeline job metadata, latest run, task breakdown, and recent runs.
 
-    Uses the app's service principal credentials. Any failure degrades to a
-    dict with an ``error`` message so the page can render a warning instead
-    of crashing.
+    Uses the app's service principal credentials. Raises on failure — a cached
+    function must never return an error payload, or the error would be pinned
+    for the full TTL even after the underlying cause is fixed.
     """
     job_id = _resolve_job_id()
     try:
@@ -197,7 +197,19 @@ def get_pipeline_status(cache_scope_key: str = "default") -> Dict[str, Any]:
             "recent_runs": recent,
             "error": None,
         }
+    except Exception:
+        raise
+
+
+def get_pipeline_status(cache_scope_key: str = "default") -> Dict[str, Any]:
+    """Uncached wrapper: fetch status, degrading any failure to an ``error``
+    payload so the page can render a warning instead of crashing. Failures
+    are never cached, so fixes (e.g. a permission grant) show up on the next
+    page refresh rather than after the cache TTL."""
+    try:
+        return _fetch_pipeline_status(cache_scope_key)
     except Exception as exc:
+        job_id = _resolve_job_id()
         return {
             "job_id": job_id,
             "job_name": f"Job {job_id}",
