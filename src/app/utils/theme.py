@@ -1781,8 +1781,8 @@ section[data-testid="stSidebar"] .dbx-sidebar-fill { display: none !important; }
 /* Persona perspective picker: compact select inside the sticky topbar,
    visually matching the 32px sync chip beside it. */
 .st-key-topbar_persona_select {
-    max-width: 250px !important;
-    min-width: 175px;
+    max-width: 200px !important;
+    min-width: 150px;
 }
 .st-key-topbar_persona_select label { display: none !important; }
 .st-key-topbar_persona_select div[data-baseweb="select"] > div {

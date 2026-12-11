@@ -284,7 +284,7 @@ def render_top_navigation(
     )
 
     with st.container(key="databricks_workspace_topbar"):
-        left_col, right_col = st.columns([2.4, 1.0])
+        left_col, right_col = st.columns([1.9, 1.0])
         with left_col:
             _render_html(
                 '<div class="dbx-topbar-brand">'
@@ -303,7 +303,7 @@ def render_top_navigation(
         with right_col:
             has_switcher = bool(persona_items) and len(persona_items) > 1
             if has_switcher:
-                persona_col, status_col, user_col = st.columns([2.1, 1.9, 0.55])
+                persona_col, status_col, user_col = st.columns([1.5, 1.7, 0.45])
             else:
                 persona_col = None
                 status_col, user_col = st.columns([2.8, 0.7])
