@@ -1778,6 +1778,27 @@ section[data-testid="stSidebar"] .dbx-sidebar-fill { display: none !important; }
         width: auto !important;
     }
 }
+/* Persona perspective picker: compact select inside the sticky topbar,
+   visually matching the 32px sync chip beside it. */
+.st-key-topbar_persona_select {
+    max-width: 250px !important;
+    min-width: 175px;
+}
+.st-key-topbar_persona_select label { display: none !important; }
+.st-key-topbar_persona_select div[data-baseweb="select"] > div {
+    min-height: 32px !important;
+    height: 32px !important;
+    border: 1px solid #D9DDE2 !important;
+    border-radius: 6px !important;
+    background: #FFF !important;
+    font-size: 0.76rem !important;
+    padding: 0 0.6rem !important;
+}
+.st-key-topbar_persona_select div[data-baseweb="select"] svg {
+    width: 14px;
+    height: 14px;
+    color: #676D75;
+}
 '''
 def get_theme_css() -> str:
     """Return the full ``<style>`` payload injected by ``ui.apply_theme``."""

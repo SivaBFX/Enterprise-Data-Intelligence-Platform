@@ -1,6 +1,5 @@
 """Executive Portfolio AI Studio dashboard."""
 
-import html
 from typing import Collection, Optional
 
 import streamlit as st
@@ -26,7 +25,6 @@ from utils.ui import (
     apply_theme,
     render_header,
     render_page_header,
-    render_section_header,
 )
 
 st.set_page_config(
@@ -88,7 +86,7 @@ def _render_authorized_hero_and_personas(
     auth_ctx: AuthorizationContext,
     decision_count: Optional[int] = None,
 ) -> str:
-    """Render the decision-first persona workspace header and authorized perspective switcher."""
+    """Render the decision-first persona workspace header."""
     active_persona = auth_ctx.active_persona
     authorized = auth_ctx.authorized_personas
     active_role = active_persona.display_name if active_persona else "Restricted"
@@ -123,42 +121,6 @@ def _render_authorized_hero_and_personas(
     )
     if auth_ctx.tamper_detected:
         st.caption("Notice: Requested persona is not in your authorized Databricks groups; restored an authorized view.")
-
-    if len(authorized) > 1:
-        render_section_header(
-            title="Switch Perspective",
-            subtitle="Views bound to your authorized Databricks groups",
-            compact=True,
-        )
-        p_cols = st.columns(len(authorized))
-        for col, persona in zip(p_cols, authorized):
-            with col:
-                is_selected = active_persona is not None and active_persona.key == persona.key
-                role_slug = persona.display_name.lower().replace(" ", "_").replace("&", "and")
-                if st.button(
-                    persona.display_name,
-                    icon=persona.icon,
-                    key=f"persona_btn_{role_slug}",
-                    type="primary" if is_selected else "secondary",
-                    width="stretch",
-                ):
-                    if active_persona is None or active_persona.key != persona.key:
-                        st.session_state.pop("genie_last_response", None)
-                        st.session_state.pop("genie_conversation_id", None)
-                        st.session_state.pop("genie_home_pending", None)
-                        st.session_state.pop("genie_question_input", None)
-                    st.session_state["ai_active_persona"] = persona.display_name
-                    st.rerun()
-    elif len(authorized) == 1:
-        st.caption("Authorized perspective · bound to your Databricks group")
-        single = authorized[0]
-        st.markdown(
-            f'<div class="ai-persona-mint-token" style="margin-top:4px;">'
-            f'<span>{single.icon}</span><span>{html.escape(single.full_title)}</span>'
-            f'<span style="opacity:0.75;font-weight:500;">({html.escape(single.group_name)})</span>'
-            f'</div>',
-            unsafe_allow_html=True,
-        )
 
     return active_role
 
@@ -270,6 +232,8 @@ def main() -> None:
         user_role=(active_persona.full_title if active_persona else "Access Restricted"),
         user_initials=auth_ctx.identity.initials,
         allowed_pages=auth_ctx.allowed_pages,
+        active_persona=active_persona,
+        authorized_personas=auth_ctx.authorized_personas,
     )
 
     if not auth_ctx.is_authorized or active_persona is None:
