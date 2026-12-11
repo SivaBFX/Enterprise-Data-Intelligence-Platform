@@ -111,16 +111,16 @@ def _render_message(message: dict, index: int) -> None:
 
 
 def _render_drawer(persona_key: Optional[str]) -> None:
-    """Render the fixed chat drawer. The ``edip-assist-anchor`` span inside the
-    container lets the theme CSS pin the whole container to the bottom-right."""
+    """Render the chat popup. The container's ``assistant_drawer`` key gives it
+    an ``st-key-assistant_drawer`` class that the theme CSS pins to the
+    bottom-right corner as a floating panel (header and input stay sticky)."""
     _ensure_welcome(persona_key)
 
     pending_question = st.session_state.pop("assistant_pending_question", None)
     if pending_question:
         _ask(pending_question, persona_key)
 
-    with st.container():
-        st.markdown('<span class="edip-assist-anchor"></span>', unsafe_allow_html=True)
+    with st.container(key="assistant_drawer"):
         title_col, new_col, close_col = st.columns([4.2, 1.15, 0.8])
         with title_col:
             st.markdown("**✦ Property Intelligence Assistant**")

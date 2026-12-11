@@ -1672,29 +1672,45 @@ section[data-testid="stSidebar"] .dbx-sidebar-fill { display: none !important; }
     text-align: center;
     box-shadow: 0 4px 12px rgba(235, 32, 16, 0.45);
 }
-.edip-assist-anchor { display: none; }
-div[data-testid="stElementContainer"]:has(.edip-assist-anchor) {
+/* Chat popup: the drawer container carries the st-key-assistant_drawer class,
+   so it can be pinned directly (no :has() needed). The panel scrolls; the
+   header row and the chat input stay pinned. */
+.st-key-assistant_drawer {
     position: fixed !important;
     right: 1.35rem;
     bottom: 4.55rem;
-    width: min(430px, calc(100vw - 2.4rem));
-    max-height: min(580px, 72vh);
+    width: min(430px, calc(100vw - 2.4rem)) !important;
+    max-height: min(600px, 74vh);
     z-index: 1001;
-}
-div[data-testid="stElementContainer"]:has(.edip-assist-anchor) [data-testid="stVerticalBlock"] {
     background: var(--edip-surface);
-    border: 1px solid var(--edip-border-strong);
-    border-radius: 14px;
+    border: 1px solid var(--edip-border-strong) !important;
+    border-radius: 16px;
     box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
     padding: 0.85rem 0.95rem;
-    max-height: min(580px, 72vh);
     overflow-y: auto;
+    overflow-x: hidden;
+}
+.st-key-assistant_drawer > div[data-testid="stElementContainer"]:first-child {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    background: var(--edip-surface);
+    padding-bottom: 0.4rem;
+    margin-bottom: 0.25rem;
+    border-bottom: 1px solid var(--edip-border);
+}
+.st-key-assistant_drawer div[data-testid="stElementContainer"]:has([data-testid="stChatInput"]) {
+    position: sticky;
+    bottom: 0;
+    z-index: 3;
+    background: var(--edip-surface);
+    padding-top: 0.35rem;
 }
 @media (max-width: 640px) {
-    div[data-testid="stElementContainer"]:has(.edip-assist-anchor) {
+    .st-key-assistant_drawer {
         right: 0.7rem;
         left: 0.7rem;
-        width: auto;
+        width: auto !important;
     }
 }
 '''
