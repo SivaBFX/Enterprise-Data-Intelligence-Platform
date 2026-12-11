@@ -1636,8 +1636,8 @@ section[data-testid="stSidebar"] .dbx-sidebar-fill { display: none !important; }
 }
 
 /* ============ Floating Assistant (bottom-right pill + chat popup) ============ */
-/* High-visibility pill in the approved brand red so it reads as the app's
-   primary AI action, matching the Ask Genie button. */
+/* High-visibility pill in the deep teal secondary tone (explicit hex — not
+   var() — so Streamlit's emotion styles can never win the cascade). */
 .st-key-assistant_fab {
     position: fixed;
     right: 1.35rem;
@@ -1646,32 +1646,30 @@ section[data-testid="stSidebar"] .dbx-sidebar-fill { display: none !important; }
     width: auto !important;
 }
 .st-key-assistant_fab button {
-    border-radius: 999px !important;
-    padding: 0.6rem 1.25rem !important;
-    background: var(--edip-brand, #eb2010) !important;
-    border: 1px solid var(--edip-brand, #eb2010) !important;
+    background: #245261 !important;
+    background-color: #245261 !important;
+    background-image: none !important;
+    border: 1px solid #1b3f4c !important;
     color: #ffffff !important;
+    border-radius: 999px !important;
+    padding: 0.6rem 1.2rem !important;
     font-weight: 700 !important;
     font-size: 0.92rem !important;
-    letter-spacing: 0.01em;
     box-shadow:
-        0 10px 26px rgba(235, 32, 16, 0.45),
+        0 10px 26px rgba(36, 82, 97, 0.5),
         0 2px 6px rgba(0, 0, 0, 0.25) !important;
-    transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
+    transition: transform 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
 }
 .st-key-assistant_fab button:hover {
-    filter: brightness(1.08);
-    transform: translateY(-2px);
-    box-shadow:
-        0 14px 32px rgba(235, 32, 16, 0.55),
-        0 3px 8px rgba(0, 0, 0, 0.3) !important;
-}
-.st-key-assistant_fab button p {
+    background: #2d6577 !important;
+    background-color: #2d6577 !important;
     color: #ffffff !important;
+    transform: translateY(-2px);
+    box-shadow: 0 14px 32px rgba(36, 82, 97, 0.6), 0 3px 8px rgba(0, 0, 0, 0.3) !important;
 }
-.st-key-assistant_fab button svg {
-    fill: #ffffff !important;
-    stroke: #ffffff !important;
+.st-key-assistant_fab button p,
+.st-key-assistant_fab button span {
+    color: #ffffff !important;
 }
 /* Chat popup: the drawer container carries the st-key-assistant_drawer class,
    so it can be pinned directly (no :has() needed). The panel scrolls; the
