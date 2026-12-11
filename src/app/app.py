@@ -59,6 +59,31 @@ def _static_st_dataframe(data=None, *args, **kwargs):
 st.dataframe = _static_st_dataframe
 
 
+# Static charts with tooltips: Streamlit calls Altair's .interactive() on every
+# built-in chart, which adds a scale-bound interval selection — that is what
+# makes charts zoom on wheel and pan on drag. Hover tooltips come from a
+# separate mousemove point selection (plus Vega's tooltip), so making
+# .interactive() a no-op removes only the zoom/pan, not the tooltips. Run in
+# the main script: classic multipage apps run it before any page builds a
+# chart, and the patch is on the shared altair classes.
+import altair as alt
+
+for _altair_cls in (
+    getattr(alt, name, None)
+    for name in (
+        "Chart",
+        "LayerChart",
+        "FacetChart",
+        "ConcatChart",
+        "HConcatChart",
+        "VConcatChart",
+        "RepeatChart",
+    )
+):
+    if _altair_cls is not None and "interactive" in _altair_cls.__dict__:
+        _altair_cls.interactive = lambda self, *args, **kwargs: self
+
+
 def _render_authorized_hero_and_personas(
     auth_ctx: AuthorizationContext,
     decision_count: Optional[int] = None,
