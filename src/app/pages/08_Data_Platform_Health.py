@@ -16,6 +16,7 @@ from utils.database import (
     resolve_table_name,
 )
 from utils.monitoring import get_recent_events
+from utils.pipeline_status import get_pipeline_status
 from utils.ui import (
     apply_theme,
     chart_card,
@@ -273,6 +274,58 @@ def main() -> None:
             "No Gold Data Products match your authorized persona tables.",
             tone="warning",
         )
+
+    render_section_header(
+        title="Property Intelligence Data Pipeline",
+        subtitle="Daily medallion pipeline (source → bronze → silver → gold → quality) that refreshes the Gold tables above.",
+    )
+    with st.spinner("Fetching pipeline run history..."):
+        pipeline = get_pipeline_status()
+
+    if pipeline.get("error"):
+        st.warning(
+            "Pipeline status unavailable — the app service principal may not have access to this job. "
+            f"({pipeline['error']})"
+        )
+        if pipeline.get("job_url"):
+            st.link_button("Open pipeline job in Databricks", pipeline["job_url"])
+    else:
+        last_run = pipeline.get("last_run") or {}
+        pipeline_cols = st.columns(4)
+        with pipeline_cols[0]:
+            st.metric("Latest Run", f"{last_run.get('icon', '•')} {last_run.get('result', '—')}")
+        with pipeline_cols[1]:
+            st.metric("Last Run Started", last_run.get("start_label", "—"))
+        with pipeline_cols[2]:
+            st.metric("Run Duration", last_run.get("duration_label", "—"))
+        with pipeline_cols[3]:
+            st.metric("Schedule", pipeline.get("schedule", "—"))
+
+        run_url = last_run.get("run_page_url") or pipeline.get("job_url")
+        if run_url:
+            st.link_button("Open pipeline run in Databricks", run_url)
+
+        tasks = pipeline.get("tasks") or []
+        if tasks:
+            tasks_df = pd.DataFrame(tasks)
+            tasks_df.columns = ["Task", "State", "Duration"]
+            st.dataframe(tasks_df, width="stretch", hide_index=True)
+
+        recent = pipeline.get("recent_runs") or []
+        if recent:
+            recent_df = pd.DataFrame(
+                [
+                    {
+                        "Run": entry.get("run_id", "—"),
+                        "Started": entry.get("start_label", "—"),
+                        "Duration": entry.get("duration_label", "—"),
+                        "Result": f"{entry.get('icon', '•')} {entry.get('result', '—')}",
+                        "Trigger": entry.get("trigger", "—"),
+                    }
+                    for entry in recent
+                ]
+            )
+            st.dataframe(recent_df, width="stretch", hide_index=True)
 
     render_section_header(
         title="Recent Platform Execution Events & Query Telemetry",
