@@ -1026,16 +1026,17 @@ html,body,.stApp,div[data-testid="stAppViewContainer"],div[data-testid="stMain"]
 .main .block-container,div[data-testid="stMainBlockContainer"],.stMainBlockContainer{max-width:1680px!important;padding:1rem 2rem 3rem!important}
 header[data-testid="stHeader"]{height:0!important;min-height:0!important;background:transparent!important}
 header[data-testid="stHeader"]>div{height:0!important}
-div[class*="st-key-databricks_workspace_topbar"]{position:sticky!important;top:0!important;z-index:110!important;background:#fff!important;border:1px solid #E4E6EA!important;border-top:3px solid var(--edip-brand)!important;border-radius:8px!important;padding:.55rem .8rem!important;margin:0 0 1rem!important;box-shadow:0 2px 8px rgba(20,24,28,.06)!important}
-.dbx-topbar-brand{min-height:38px;display:flex;align-items:center;gap:.7rem;white-space:nowrap;overflow:hidden}
-.dbx-brand-mark{width:30px;height:30px;display:inline-flex;flex:0 0 30px;align-items:center;justify-content:center;color:var(--edip-brand)}
-.dbx-topbar-app-name{color:#202124;font-size:.87rem;font-weight:680;letter-spacing:-.02em}
-.dbx-topbar-divider{height:22px;width:1px;background:#E5E7EB}
-.dbx-topbar-breadcrumbs{min-width:0;display:inline-flex;align-items:center;gap:.4rem;overflow:hidden;font-size:.8rem}
+div[class*="st-key-databricks_workspace_topbar"]{position:sticky!important;top:0!important;z-index:110!important;background:#fff!important;border:1px solid #E4E6EA!important;border-top:3px solid var(--edip-brand)!important;border-radius:8px!important;padding:.3rem .6rem!important;margin:0 0 .85rem!important;box-shadow:0 2px 8px rgba(20,24,28,.06)!important}
+.dbx-topbar-brand{min-height:28px;display:flex;align-items:center;gap:.55rem;white-space:nowrap;overflow:hidden}
+.dbx-brand-mark{width:20px;height:20px;display:inline-flex;flex:0 0 20px;align-items:center;justify-content:center;color:var(--edip-brand)}
+.dbx-brand-mark svg{width:14px;height:14px}
+.dbx-topbar-app-name{color:#202124;font-size:.78rem;font-weight:680;letter-spacing:-.02em}
+.dbx-topbar-divider{height:16px;width:1px;background:#E5E7EB}
+.dbx-topbar-breadcrumbs{min-width:0;display:inline-flex;align-items:center;gap:.4rem;overflow:hidden;font-size:.72rem}
 .dbx-crumb-workspace{color:#747A82;overflow:hidden;text-overflow:ellipsis}.dbx-crumb-separator{color:#B0B4BA}.dbx-crumb-current{color:#202124;font-weight:650;overflow:hidden;text-overflow:ellipsis}
-.dbx-topbar-user{height:38px;display:flex;align-items:center;justify-content:flex-end}
+.dbx-topbar-user{height:28px;display:flex;align-items:center;justify-content:flex-end}
 .top-nav-avatar{width:30px!important;height:30px!important;background:#F0F1F2!important;color:#373B40!important;border:1px solid #D9DDE2!important;font-size:.7rem!important}
-div.stButton>button[key*="top_sync_"]{min-height:32px!important;height:32px!important;border:1px solid #D9DDE2!important;border-radius:6px!important;color:#41464D!important;background:#FFF!important;font-size:.73rem!important}
+div.stButton>button[key*="top_sync_"]{min-height:26px!important;height:26px!important;border:1px solid #D9DDE2!important;border-radius:6px!important;color:#41464D!important;background:#FFF!important;font-size:.66rem!important}
 
 /* Dark grouped navigation with a real page search */
 section[data-testid="stSidebar"],section[data-testid="stSidebar"]>div:first-child,section[data-testid="stSidebar"] div[data-testid="stSidebarContent"],section[data-testid="stSidebar"] div[data-testid="stSidebarUserContent"]{background:var(--edip-nav)!important;color:#F7F7F8!important}
@@ -1342,14 +1343,14 @@ section[data-testid="stSidebar"] .saas-sidebar-footer { display: none !important
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 0.28rem;
-    padding: 2px 4px;
+    gap: 0.22rem;
+    padding: 1px 3px;
     border-radius: 999px;
     cursor: default;
 }
 .dbx-profile-avatar {
-    width: 34px;
-    height: 34px;
+    width: 26px;
+    height: 26px;
     border-radius: 999px;
     display: inline-flex;
     align-items: center;
@@ -1357,12 +1358,12 @@ section[data-testid="stSidebar"] .saas-sidebar-footer { display: none !important
     background: linear-gradient(145deg, #FFF1ED, #FFE1D9);
     border: 1px solid #FFC4B5;
     color: #A63A28;
-    font-size: 0.72rem;
+    font-size: 0.62rem;
     font-weight: 750;
     letter-spacing: 0.015em;
     box-shadow: 0 1px 2px rgba(31,35,40,.08);
 }
-.dbx-profile-chevron { color: #707780; font-size: 0.7rem; line-height: 1; }
+.dbx-profile-chevron { color: #707780; font-size: 0.6rem; line-height: 1; }
 @media (max-height: 720px) {
     section[data-testid="stSidebar"] .saas-sidebar-brand { padding: 0.22rem 0.35rem 0.42rem !important; }
     section[data-testid="stSidebar"] .saas-nav-group-label { padding-top: 0.24rem !important; padding-bottom: 0.08rem !important; }
@@ -1779,7 +1780,7 @@ section[data-testid="stSidebar"] .dbx-sidebar-fill { display: none !important; }
     }
 }
 /* Persona perspective picker: compact select inside the sticky topbar,
-   visually matching the 32px sync chip beside it. */
+   visually matching the 26px sync chip beside it. */
 .st-key-topbar_persona_select {
     flex: 0 0 auto !important;
     width: auto !important;
@@ -1787,17 +1788,17 @@ section[data-testid="stSidebar"] .dbx-sidebar-fill { display: none !important; }
 }
 .st-key-topbar_persona_select label { display: none !important; }
 .st-key-topbar_persona_select div[data-baseweb="select"] > div {
-    min-height: 32px !important;
-    height: 32px !important;
+    min-height: 26px !important;
+    height: 26px !important;
     border: 1px solid #D9DDE2 !important;
     border-radius: 6px !important;
     background: #FFF !important;
-    font-size: 0.76rem !important;
-    padding: 0 0.6rem !important;
+    font-size: 0.68rem !important;
+    padding: 0 0.45rem !important;
 }
 .st-key-topbar_persona_select div[data-baseweb="select"] svg {
-    width: 14px;
-    height: 14px;
+    width: 11px;
+    height: 11px;
     color: #676D75;
 }
 /* Topbar rows: flexible layout — each control shrink-wraps to its own
@@ -1808,8 +1809,8 @@ section[data-testid="stSidebar"] .dbx-sidebar-fill { display: none !important; }
     display: flex !important;
     flex-wrap: wrap !important;
     align-items: center !important;
-    gap: 0.55rem !important;
-    row-gap: 0.4rem;
+    gap: 0.4rem !important;
+    row-gap: 0.3rem;
 }
 .st-key-databricks_workspace_topbar div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] {
     flex: 0 0 auto !important;
