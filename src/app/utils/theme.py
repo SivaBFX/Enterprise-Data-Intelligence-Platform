@@ -1634,6 +1634,15 @@ section[data-testid="stSidebar"] .dbx-sidebar-fill { display: none !important; }
     .ai-kpi-top .ai-badge { font-size: 0.54rem !important; }
     .ai-kpi-caption, .ai-kpi-source { font-size: 0.6rem !important; }
 }
+
+/* Static charts: the Vega-Lite canvas/svg must never react to the pointer —
+   wheel/drag over a chart then falls through to the page scroll, so nothing
+   zooms, pans, or repaints. The chart toolbar (fullscreen/download) is a
+   separate overlay element and stays clickable. */
+div[data-testid="stVegaLiteChart"] canvas,
+div[data-testid="stVegaLiteChart"] svg,
+div.stVegaLiteChart canvas,
+div.stVegaLiteChart svg { pointer-events: none !important; }
 '''
 
 def get_theme_css() -> str:
