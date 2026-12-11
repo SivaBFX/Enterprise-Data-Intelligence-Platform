@@ -291,15 +291,45 @@ def main() -> None:
             st.link_button("Open pipeline job in Databricks", pipeline["job_url"])
     else:
         last_run = pipeline.get("last_run") or {}
-        pipeline_cols = st.columns(4)
-        with pipeline_cols[0]:
-            st.metric("Latest Run", f"{last_run.get('icon', '•')} {last_run.get('result', '—')}")
-        with pipeline_cols[1]:
-            st.metric("Last Run Started", last_run.get("start_label", "—"))
-        with pipeline_cols[2]:
-            st.metric("Run Duration", last_run.get("duration_label", "—"))
-        with pipeline_cols[3]:
-            st.metric("Schedule", pipeline.get("schedule", "—"))
+        result = last_run.get("result", "—")
+        result_tone = {"SUCCESS": "success", "ERROR": "error", "FAILED": "error"}.get(result, "warning")
+        start_label = (last_run.get("start_label") or "—").strip()
+        start_date, _, start_time = start_label.partition(",")
+        pipeline_cards = [
+            {
+                "label": "Latest Run",
+                "value": f"{last_run.get('icon', '•')} {result}",
+                "delta": "Most recent pipeline run",
+                "delta_tone": result_tone,
+                "caption": "Live from Lakeflow Jobs",
+                "icon": "🛠️",
+            },
+            {
+                "label": "Last Run Started",
+                "value": start_date or "—",
+                "delta": start_time.strip() or "IST",
+                "delta_tone": "neutral",
+                "caption": "Pipeline timezone: IST",
+                "icon": "🕒",
+            },
+            {
+                "label": "Run Duration",
+                "value": last_run.get("duration_label", "—") or "—",
+                "delta": "Source to quality checks",
+                "delta_tone": "info",
+                "caption": "End-to-end execution",
+                "icon": "⏱️",
+            },
+            {
+                "label": "Schedule",
+                "value": pipeline.get("schedule", "—") or "—",
+                "delta": "Asia/Calcutta (IST)",
+                "delta_tone": "info",
+                "caption": "Automatic daily refresh",
+                "icon": "📅",
+            },
+        ]
+        render_kpi_row(pipeline_cards)
 
         run_url = last_run.get("run_page_url") or pipeline.get("job_url")
         if run_url:
