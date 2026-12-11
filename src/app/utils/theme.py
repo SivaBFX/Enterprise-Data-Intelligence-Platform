@@ -1026,17 +1026,16 @@ html,body,.stApp,div[data-testid="stAppViewContainer"],div[data-testid="stMain"]
 .main .block-container,div[data-testid="stMainBlockContainer"],.stMainBlockContainer{max-width:1680px!important;padding:1rem 2rem 3rem!important}
 header[data-testid="stHeader"]{height:0!important;min-height:0!important;background:transparent!important}
 header[data-testid="stHeader"]>div{height:0!important}
-div[class*="st-key-databricks_workspace_topbar"]{position:sticky!important;top:0!important;z-index:110!important;background:#fff!important;border:1px solid #E4E6EA!important;border-top:3px solid var(--edip-brand)!important;border-radius:8px!important;padding:.3rem .6rem!important;margin:0 0 .85rem!important;box-shadow:0 2px 8px rgba(20,24,28,.06)!important}
-.dbx-topbar-brand{min-height:28px;display:flex;align-items:center;gap:.55rem;white-space:nowrap;overflow:hidden}
-.dbx-brand-mark{width:20px;height:20px;display:inline-flex;flex:0 0 20px;align-items:center;justify-content:center;color:var(--edip-brand)}
-.dbx-brand-mark svg{width:14px;height:14px}
-.dbx-topbar-app-name{color:#202124;font-size:.78rem;font-weight:680;letter-spacing:-.02em}
-.dbx-topbar-divider{height:16px;width:1px;background:#E5E7EB}
-.dbx-topbar-breadcrumbs{min-width:0;display:inline-flex;align-items:center;gap:.4rem;overflow:hidden;font-size:.72rem}
+div[class*="st-key-databricks_workspace_topbar"]{position:sticky!important;top:0!important;z-index:110!important;background:#fff!important;border:1px solid #E4E6EA!important;border-top:3px solid var(--edip-brand)!important;border-radius:8px!important;padding:.55rem .8rem!important;margin:0 0 1rem!important;box-shadow:0 2px 8px rgba(20,24,28,.06)!important}
+.dbx-topbar-brand{min-height:38px;display:flex;align-items:center;gap:.7rem;white-space:nowrap;overflow:hidden}
+.dbx-brand-mark{width:30px;height:30px;display:inline-flex;flex:0 0 30px;align-items:center;justify-content:center;color:var(--edip-brand)}
+.dbx-topbar-app-name{color:#202124;font-size:.87rem;font-weight:680;letter-spacing:-.02em}
+.dbx-topbar-divider{height:22px;width:1px;background:#E5E7EB}
+.dbx-topbar-breadcrumbs{min-width:0;display:inline-flex;align-items:center;gap:.4rem;overflow:hidden;font-size:.8rem}
 .dbx-crumb-workspace{color:#747A82;overflow:hidden;text-overflow:ellipsis}.dbx-crumb-separator{color:#B0B4BA}.dbx-crumb-current{color:#202124;font-weight:650;overflow:hidden;text-overflow:ellipsis}
-.dbx-topbar-user{height:28px;display:flex;align-items:center;justify-content:flex-end}
+.dbx-topbar-user{height:38px;display:flex;align-items:center;justify-content:flex-end}
 .top-nav-avatar{width:30px!important;height:30px!important;background:#F0F1F2!important;color:#373B40!important;border:1px solid #D9DDE2!important;font-size:.7rem!important}
-div.stButton>button[key*="top_sync_"]{min-height:26px!important;height:26px!important;border:1px solid #D9DDE2!important;border-radius:6px!important;color:#41464D!important;background:#FFF!important;font-size:.66rem!important}
+div.stButton>button[key*="top_sync_"]{min-height:32px!important;height:32px!important;border:1px solid #D9DDE2!important;border-radius:6px!important;color:#41464D!important;background:#FFF!important;font-size:.73rem!important}
 
 /* Dark grouped navigation with a real page search */
 section[data-testid="stSidebar"],section[data-testid="stSidebar"]>div:first-child,section[data-testid="stSidebar"] div[data-testid="stSidebarContent"],section[data-testid="stSidebar"] div[data-testid="stSidebarUserContent"]{background:var(--edip-nav)!important;color:#F7F7F8!important}
@@ -1343,14 +1342,14 @@ section[data-testid="stSidebar"] .saas-sidebar-footer { display: none !important
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 0.22rem;
-    padding: 1px 3px;
+    gap: 0.28rem;
+    padding: 2px 4px;
     border-radius: 999px;
     cursor: default;
 }
 .dbx-profile-avatar {
-    width: 26px;
-    height: 26px;
+    width: 34px;
+    height: 34px;
     border-radius: 999px;
     display: inline-flex;
     align-items: center;
@@ -1358,12 +1357,12 @@ section[data-testid="stSidebar"] .saas-sidebar-footer { display: none !important
     background: linear-gradient(145deg, #FFF1ED, #FFE1D9);
     border: 1px solid #FFC4B5;
     color: #A63A28;
-    font-size: 0.62rem;
+    font-size: 0.72rem;
     font-weight: 750;
     letter-spacing: 0.015em;
     box-shadow: 0 1px 2px rgba(31,35,40,.08);
 }
-.dbx-profile-chevron { color: #707780; font-size: 0.6rem; line-height: 1; }
+.dbx-profile-chevron { color: #707780; font-size: 0.7rem; line-height: 1; }
 @media (max-height: 720px) {
     section[data-testid="stSidebar"] .saas-sidebar-brand { padding: 0.22rem 0.35rem 0.42rem !important; }
     section[data-testid="stSidebar"] .saas-nav-group-label { padding-top: 0.24rem !important; padding-bottom: 0.08rem !important; }
@@ -1778,94 +1777,6 @@ section[data-testid="stSidebar"] .dbx-sidebar-fill { display: none !important; }
         left: 0.7rem;
         width: auto !important;
     }
-}
-/* Persona perspective switcher: premium dark dropdown trigger inside the
-   decision workspace header (icon + persona name + chevron), opening a
-   clean flyout menu that lists every authorized persona with the active
-   one highlighted in the Databricks brand color. The flyout is
-   portal-positioned by Streamlit, so it can never be clipped. */
-.st-key-hero_persona_switcher {
-    width: 100% !important;
-    max-width: 260px;
-    margin-left: auto;
-    margin-bottom: 0.45rem;
-}
-.st-key-hero_persona_switcher div[data-testid="stPopover"] button {
-    width: 100% !important;
-    min-height: 30px !important;
-    height: 30px !important;
-    display: flex !important;
-    align-items: center !important;
-    background: #23272E !important;
-    border: 1px solid #3A4048 !important;
-    border-radius: 8px !important;
-    color: #F2F3F5 !important;
-    font-size: 0.7rem !important;
-    font-weight: 600 !important;
-    padding: 0 0.55rem !important;
-    gap: 0.35rem;
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2) !important;
-}
-.st-key-hero_persona_switcher div[data-testid="stPopover"] button:hover {
-    background: #2B3038 !important;
-    border-color: #4A515B !important;
-}
-.st-key-hero_persona_switcher div[data-testid="stPopover"] button p {
-    color: #F2F3F5 !important;
-    font-size: 0.7rem !important;
-    font-weight: 600 !important;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-.st-key-hero_persona_switcher div[data-testid="stPopover"] button svg {
-    width: 13px;
-    height: 13px;
-    flex: 0 0 13px;
-}
-.st-key-hero_persona_switcher div[data-testid="stPopover"] button::after {
-    content: "▾";
-    margin-left: auto;
-    font-size: 0.62rem;
-    opacity: 0.75;
-}
-.ai-page-meta-switcher {
-    margin-top: 0.45rem;
-}
-/* Flyout menu rows (popover content portals to <body>, so these rules
-   target the popover body globally; the app uses no other popovers). */
-div[data-testid="stPopoverBody"] {
-    background: #FFF !important;
-    border: 1px solid #D9DDE2 !important;
-    border-radius: 10px !important;
-    box-shadow: 0 12px 32px rgba(15, 18, 22, 0.22) !important;
-    padding: 0.35rem !important;
-    min-width: 220px;
-}
-div[data-testid="stPopoverBody"] div[data-testid="stButton"] > button {
-    width: 100% !important;
-    min-height: 30px !important;
-    border: none !important;
-    border-radius: 6px !important;
-    background: transparent !important;
-    color: #26292E !important;
-    font-size: 0.72rem !important;
-    font-weight: 600 !important;
-    justify-content: flex-start !important;
-    padding: 0 0.45rem !important;
-    gap: 0.35rem;
-}
-div[data-testid="stPopoverBody"] div[data-testid="stButton"] > button:hover {
-    background: #F2F3F5 !important;
-}
-div[data-testid="stPopoverBody"] div[data-testid="stButton"] > button[kind="primary"],
-div[data-testid="stPopoverBody"] button[data-testid="stBaseButton-primary"] {
-    background: #FF3621 !important;
-    color: #FFF !important;
-}
-div[data-testid="stPopoverBody"] div[data-testid="stButton"] > button p {
-    font-size: 0.72rem !important;
-    font-weight: 600 !important;
 }
 '''
 def get_theme_css() -> str:
