@@ -1781,8 +1781,9 @@ section[data-testid="stSidebar"] .dbx-sidebar-fill { display: none !important; }
 /* Persona perspective picker: compact select inside the sticky topbar,
    visually matching the 32px sync chip beside it. */
 .st-key-topbar_persona_select {
-    max-width: 200px !important;
-    min-width: 150px;
+    flex: 0 0 auto !important;
+    width: auto !important;
+    min-width: min-content;
 }
 .st-key-topbar_persona_select label { display: none !important; }
 .st-key-topbar_persona_select div[data-baseweb="select"] > div {
@@ -1798,6 +1799,41 @@ section[data-testid="stSidebar"] .dbx-sidebar-fill { display: none !important; }
     width: 14px;
     height: 14px;
     color: #676D75;
+}
+/* Topbar rows: flexible layout — each control shrink-wraps to its own
+   content (labels can never truncate), the brand block absorbs leftover
+   width, the controls cluster hugs the right edge, and every row stays
+   vertically centered on one line (wrapping cleanly on narrow screens). */
+.st-key-databricks_workspace_topbar div[data-testid="stHorizontalBlock"] {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    gap: 0.55rem !important;
+    row-gap: 0.4rem;
+}
+.st-key-databricks_workspace_topbar div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] {
+    flex: 0 0 auto !important;
+    width: auto !important;
+    min-width: 0 !important;
+    justify-content: center !important;
+}
+/* Brand column (the one holding .dbx-topbar-brand) grows to absorb slack;
+   its own overflow rules keep breadcrumbs from pushing controls out. */
+.st-key-databricks_workspace_topbar div[data-testid="stHorizontalBlock"]:has(.dbx-topbar-brand) > div[data-testid="stColumn"]:first-child {
+    flex: 1 1 auto !important;
+}
+/* Controls cluster (the row containing the persona select) pins right. */
+.st-key-databricks_workspace_topbar div[data-testid="stHorizontalBlock"]:has(.st-key-topbar_persona_select) {
+    margin-left: auto !important;
+    justify-content: flex-end !important;
+}
+/* Sync chip: size to its label so "Gold Layer · Live Sync" never clips. */
+.st-key-databricks_workspace_topbar div.stButton > button {
+    width: auto !important;
+    min-width: max-content !important;
+}
+.st-key-databricks_workspace_topbar div[data-baseweb="select"] > div {
+    white-space: nowrap;
 }
 '''
 def get_theme_css() -> str:
