@@ -1635,7 +1635,9 @@ section[data-testid="stSidebar"] .dbx-sidebar-fill { display: none !important; }
     .ai-kpi-caption, .ai-kpi-source { font-size: 0.6rem !important; }
 }
 
-/* ============ Floating Assistant (bottom-right pill + chat drawer) ============ */
+/* ============ Floating Assistant (bottom-right pill + chat popup) ============ */
+/* High-visibility pill in the approved brand red so it reads as the app's
+   primary AI action, matching the Ask Genie button. */
 .st-key-assistant_fab {
     position: fixed;
     right: 1.35rem;
@@ -1645,32 +1647,31 @@ section[data-testid="stSidebar"] .dbx-sidebar-fill { display: none !important; }
 }
 .st-key-assistant_fab button {
     border-radius: 999px !important;
-    padding: 0.5rem 1.05rem !important;
-    background: var(--edip-surface) !important;
-    border: 1px solid var(--edip-border-strong) !important;
-    color: var(--edip-ink) !important;
-    font-weight: 600 !important;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35) !important;
+    padding: 0.6rem 1.25rem !important;
+    background: var(--edip-brand, #eb2010) !important;
+    border: 1px solid var(--edip-brand, #eb2010) !important;
+    color: #ffffff !important;
+    font-weight: 700 !important;
+    font-size: 0.92rem !important;
+    letter-spacing: 0.01em;
+    box-shadow:
+        0 10px 26px rgba(235, 32, 16, 0.45),
+        0 2px 6px rgba(0, 0, 0, 0.25) !important;
+    transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
 }
 .st-key-assistant_fab button:hover {
-    border-color: var(--edip-brand) !important;
+    filter: brightness(1.08);
+    transform: translateY(-2px);
+    box-shadow:
+        0 14px 32px rgba(235, 32, 16, 0.55),
+        0 3px 8px rgba(0, 0, 0, 0.3) !important;
 }
-.edip-assist-badge {
-    position: fixed;
-    right: 1.1rem;
-    bottom: 3.35rem;
-    z-index: 1003;
-    min-width: 1.35rem;
-    height: 1.35rem;
-    padding: 0 0.3rem;
-    border-radius: 999px;
-    background: var(--edip-brand, #eb2010);
-    color: #ffffff;
-    font-size: 0.68rem;
-    font-weight: 700;
-    line-height: 1.35rem;
-    text-align: center;
-    box-shadow: 0 4px 12px rgba(235, 32, 16, 0.45);
+.st-key-assistant_fab button p {
+    color: #ffffff !important;
+}
+.st-key-assistant_fab button svg {
+    fill: #ffffff !important;
+    stroke: #ffffff !important;
 }
 /* Chat popup: the drawer container carries the st-key-assistant_drawer class,
    so it can be pinned directly (no :has() needed). The panel scrolls; the

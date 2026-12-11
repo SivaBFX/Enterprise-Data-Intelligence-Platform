@@ -6,7 +6,6 @@ on every multipage screen. The drawer keeps its own conversation state
 (``assistant_*`` session keys) separate from the full-page AI assistant.
 """
 
-import html
 from typing import List, Optional
 
 import pandas as pd
@@ -16,21 +15,6 @@ from utils.genie import GenieResponse, ask_genie, get_suggested_questions_for_pe
 
 _MAX_DF_ROWS = 8
 _MAX_CHIPS = 4
-
-
-def _pending_decision_count() -> int:
-    """Count approval records still awaiting a decision (badge shows this)."""
-    try:
-        from utils.approval_store import load_requests
-
-        records = load_requests()
-        return sum(
-            1
-            for record in records
-            if str(record.get("status") or "").strip().lower() == "pending"
-        )
-    except Exception:
-        return 0
 
 
 def _append_message(role: str, text: str, dataframe=None, chips: Optional[List[str]] = None) -> None:
@@ -159,11 +143,3 @@ def render_assistant_fab(persona_key: Optional[str] = None) -> None:
     ):
         st.session_state.assistant_open = not st.session_state.assistant_open
         st.rerun()
-
-    pending = _pending_decision_count()
-    if pending > 0:
-        badge_label = "99+" if pending > 99 else str(pending)
-        st.markdown(
-            f'<span class="edip-assist-badge">{html.escape(badge_label)}</span>',
-            unsafe_allow_html=True,
-        )
