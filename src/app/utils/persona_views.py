@@ -2932,7 +2932,12 @@ def render_property_drilldown_and_insights(
                                 "noi": "Monthly NOI ($)",
                                 "monthly_rent": "Scheduled Rent ($)",
                             }
-                        )
+                        ),
+                        color=[
+                            CHART_COLORS["brand"],
+                            CHART_COLORS["info"],
+                            CHART_COLORS["brand"],
+                        ],
                     )
                 with m2:
                     st.caption("Monthly Occupancy Rate (%)")
@@ -3576,6 +3581,7 @@ def render_portfolio_executive(auth_ctx: AuthorizationContext) -> None:
                     .set_index("market_name")[["total_noi"]]
                     .rename(columns={"total_noi": "NOI ($)"}),
                     horizontal=True,
+                    color=CHART_COLORS["brand"],
                     height=220,
                 )
 
@@ -3807,7 +3813,10 @@ def render_market_operations(auth_ctx: AuthorizationContext) -> None:
                     }
                 )
             )
-            st.bar_chart(comp_df)
+            st.bar_chart(
+                comp_df,
+                color=[CHART_COLORS["brand"], CHART_COLORS["info"]],
+            )
 
     with chart_card(
         title="Market Operational Scorecard",
@@ -4076,7 +4085,8 @@ def render_asset_manager(auth_ctx: AuthorizationContext) -> None:
                     st.line_chart(
                         idx_m[["rental_revenue", "noi"]].rename(
                             columns={"rental_revenue": "Revenue ($)", "noi": "NOI ($)"}
-                        )
+                        ),
+                        color=[CHART_COLORS["brand"], CHART_COLORS["info"]],
                     )
             with mc2:
                 with chart_card(

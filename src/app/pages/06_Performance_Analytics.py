@@ -191,7 +191,14 @@ def main() -> None:
                     "total_noi": "NOI ($)",
                     "calculated_opex": "OpEx ($)",
                 })
-                st.line_chart(display_chart)
+                st.line_chart(
+                    display_chart,
+                    color=[
+                        CHART_COLORS["brand"],
+                        CHART_COLORS["info"],
+                        CHART_COLORS["brand"],
+                    ],
+                )
 
         with c_right:
             avg_occ = float(sorted_port["occupancy_pct"].mean()) if "occupancy_pct" in sorted_port.columns else 0.0

@@ -46,7 +46,8 @@ _original_st_dataframe = st.dataframe
 def _static_st_dataframe(data=None, *args, **kwargs):
     if kwargs.get("height") is None:
         try:
-            n_rows = int(len(data))
+            # A pandas Styler has no __len__; its .data holds the DataFrame.
+            n_rows = int(len(getattr(data, "data", data)))
         except TypeError:
             n_rows = 0
         # Glide-grid rows are 35px with a ~38px header; +2px so the last row
