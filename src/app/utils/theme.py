@@ -1585,7 +1585,7 @@ section[data-testid="stSidebar"] .saas-sidebar-footer { display: none !important
 section[data-testid="stSidebar"] .dbx-sidebar-fill { display: none !important; }
 @media (max-height: 700px) {
     section[data-testid="stSidebar"] .saas-sidebar-brand {
-        padding-top: 0.3rem !important;
+        padding-top: 1.2rem !important;
         padding-bottom: 0.38rem !important;
     }
     section[data-testid="stSidebar"] .saas-nav-group-label {
