@@ -800,6 +800,18 @@ div[data-testid="stTextArea"] textarea::placeholder { color: var(--edip-muted) !
 }
 .ai-stat-tile.tone-success { border-left: 3px solid var(--edip-success); }
 .ai-stat-tile.tone-warning { border-left: 3px solid var(--edip-warning); }
+/* Equal-height stat tile row (detail panel: Impact / Threshold / Guardrail) */
+.ai-stat-tiles {
+    display: flex; align-items: stretch; gap: 10px;
+    margin: 2px 0 6px; flex-wrap: wrap;
+}
+.ai-stat-tiles .ai-stat-tile {
+    flex: 1 1 0; min-width: 140px;
+    display: flex; flex-direction: column; justify-content: center;
+}
+@media (max-width: 640px) {
+    .ai-stat-tiles .ai-stat-tile { min-width: 100%; }
+}
 .ai-stat-tile-label {
     font-size: 0.70rem; font-weight: 700; letter-spacing: 0.04em;
     text-transform: uppercase; color: var(--edip-secondary);

@@ -2127,17 +2127,17 @@ def render_decision_inspection_drawer(
                     ("Gold Threshold", str(active_item.get("threshold", "—")), "tone-success"),
                     ("Policy Guardrail", str(active_item.get("guardrail", "—")), "tone-warning"),
                 ]
-                tile_cols = st.columns(3)
-                for col, (lbl, val, tone_cls) in zip(tile_cols, tile_specs):
-                    cls_attr = f"ai-stat-tile {tone_cls}".strip()
-                    with col:
-                        st.markdown(
-                            f'<div class="{cls_attr}">'
-                            f'<div class="ai-stat-tile-label">{html.escape(lbl)}</div>'
-                            f'<div class="ai-stat-tile-value">{html.escape(val)}</div>'
-                            f"</div>",
-                            unsafe_allow_html=True,
-                        )
+                tiles_html = "".join(
+                    f'<div class="ai-stat-tile {tone_cls}">'
+                    f'<div class="ai-stat-tile-label">{html.escape(lbl)}</div>'
+                    f'<div class="ai-stat-tile-value">{html.escape(val)}</div>'
+                    f"</div>"
+                    for lbl, val, tone_cls in tile_specs
+                )
+                st.markdown(
+                    f'<div class="ai-stat-tiles">{tiles_html}</div>',
+                    unsafe_allow_html=True,
+                )
 
                 st.markdown("<div style='height:8px'></div>", unsafe_allow_html=True)
                 b1, b2 = st.columns([1.2, 1.2])
