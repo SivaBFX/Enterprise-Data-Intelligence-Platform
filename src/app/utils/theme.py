@@ -1675,6 +1675,28 @@ section[data-testid="stSidebar"] .dbx-sidebar-fill { display: none !important; }
     overflow: visible !important;
     color: #ffffff !important;
 }
+/* In-chat typing indicator: three bouncing dots shown in the assistant
+   popup while Genie works (replaces the main-page st.spinner). */
+.edip-assist-typing {
+    display: inline-flex;
+    gap: 5px;
+    align-items: center;
+    padding: 0.35rem 0.15rem;
+}
+.edip-assist-typing span {
+    width: 7px;
+    height: 7px;
+    border-radius: 999px;
+    background: var(--edip-brand, #ff3621);
+    opacity: 0.45;
+    animation: edipTyping 1.2s infinite ease-in-out;
+}
+.edip-assist-typing span:nth-child(2) { animation-delay: 0.15s; }
+.edip-assist-typing span:nth-child(3) { animation-delay: 0.3s; }
+@keyframes edipTyping {
+    0%, 60%, 100% { transform: translateY(0); opacity: 0.45; }
+    30% { transform: translateY(-4px); opacity: 1; }
+}
 /* Trailing right-arrow after the label, kept crisp and quiet. */
 .st-key-assistant_fab button p::after {
     content: "\2192";
