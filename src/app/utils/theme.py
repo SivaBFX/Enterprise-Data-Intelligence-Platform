@@ -1633,8 +1633,71 @@ section[data-testid="stSidebar"] .dbx-sidebar-fill { display: none !important; }
     .ai-kpi-label { font-size: 0.6rem !important; letter-spacing: 0.03em !important; }
     .ai-kpi-top .ai-badge { font-size: 0.54rem !important; }
     .ai-kpi-caption, .ai-kpi-source { font-size: 0.6rem !important; }
-}'''
+}
 
+/* ============ Floating Assistant (bottom-right pill + chat drawer) ============ */
+.st-key-assistant_fab {
+    position: fixed;
+    right: 1.35rem;
+    bottom: 1.25rem;
+    z-index: 1002;
+    width: auto !important;
+}
+.st-key-assistant_fab button {
+    border-radius: 999px !important;
+    padding: 0.5rem 1.05rem !important;
+    background: var(--edip-surface) !important;
+    border: 1px solid var(--edip-border-strong) !important;
+    color: var(--edip-ink) !important;
+    font-weight: 600 !important;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35) !important;
+}
+.st-key-assistant_fab button:hover {
+    border-color: var(--edip-brand) !important;
+}
+.edip-assist-badge {
+    position: fixed;
+    right: 1.1rem;
+    bottom: 3.35rem;
+    z-index: 1003;
+    min-width: 1.35rem;
+    height: 1.35rem;
+    padding: 0 0.3rem;
+    border-radius: 999px;
+    background: var(--edip-brand, #eb2010);
+    color: #ffffff;
+    font-size: 0.68rem;
+    font-weight: 700;
+    line-height: 1.35rem;
+    text-align: center;
+    box-shadow: 0 4px 12px rgba(235, 32, 16, 0.45);
+}
+.edip-assist-anchor { display: none; }
+div[data-testid="stElementContainer"]:has(.edip-assist-anchor) {
+    position: fixed !important;
+    right: 1.35rem;
+    bottom: 4.55rem;
+    width: min(430px, calc(100vw - 2.4rem));
+    max-height: min(580px, 72vh);
+    z-index: 1001;
+}
+div[data-testid="stElementContainer"]:has(.edip-assist-anchor) [data-testid="stVerticalBlock"] {
+    background: var(--edip-surface);
+    border: 1px solid var(--edip-border-strong);
+    border-radius: 14px;
+    box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
+    padding: 0.85rem 0.95rem;
+    max-height: min(580px, 72vh);
+    overflow-y: auto;
+}
+@media (max-width: 640px) {
+    div[data-testid="stElementContainer"]:has(.edip-assist-anchor) {
+        right: 0.7rem;
+        left: 0.7rem;
+        width: auto;
+    }
+}
+'''
 def get_theme_css() -> str:
     """Return the full ``<style>`` payload injected by ``ui.apply_theme``."""
     return (

@@ -401,6 +401,11 @@ def render_header(
         user_display=user_name,
         active_role_label=user_role,
     )
+    # Floating Assistant (bottom-right pill + chat drawer) on every screen.
+    # Imported here (not module level) to keep ui.py free of import cycles.
+    from utils.assistant_fab import render_assistant_fab
+
+    render_assistant_fab()
 
 
 def render_page_header(
