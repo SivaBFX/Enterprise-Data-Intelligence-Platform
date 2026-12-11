@@ -1635,9 +1635,11 @@ section[data-testid="stSidebar"] .dbx-sidebar-fill { display: none !important; }
     .ai-kpi-caption, .ai-kpi-source { font-size: 0.6rem !important; }
 }
 
-/* ============ Floating Assistant (bottom-right pill + chat popup) ============ */
-/* High-visibility pill in the deep teal secondary tone (explicit hex — not
-   var() — so Streamlit's emotion styles can never win the cascade). */
+/* ============ Floating AI Assistant (bottom-right pill + chat popup) ============ */
+/* Databricks-themed pill: #FF3621 → darker red gradient, white sparkle icon,
+   white semibold label with a trailing arrow, soft shadow, refined hover,
+   pressed and keyboard-focus states. Explicit hex so Streamlit's emotion
+   styles can never win the cascade. */
 .st-key-assistant_fab {
     position: fixed;
     right: 1.35rem;
@@ -1646,30 +1648,60 @@ section[data-testid="stSidebar"] .dbx-sidebar-fill { display: none !important; }
     width: auto !important;
 }
 .st-key-assistant_fab button {
-    background: #245261 !important;
-    background-color: #245261 !important;
-    background-image: none !important;
-    border: 1px solid #1b3f4c !important;
+    background-color: #ff3621 !important;
+    background-image: linear-gradient(135deg, #ff5238 0%, #ff3621 45%, #d42a15 100%) !important;
+    background-repeat: no-repeat !important;
+    border: 1px solid #e02e17 !important;
     color: #ffffff !important;
     border-radius: 999px !important;
-    padding: 0.6rem 1.2rem !important;
-    font-weight: 700 !important;
+    padding: 0.62rem 1.15rem 0.62rem 1.05rem !important;
+    font-weight: 600 !important;
     font-size: 0.92rem !important;
+    letter-spacing: 0.01em;
     box-shadow:
-        0 10px 26px rgba(36, 82, 97, 0.5),
-        0 2px 6px rgba(0, 0, 0, 0.25) !important;
-    transition: transform 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+        0 8px 20px rgba(255, 54, 33, 0.32),
+        0 2px 6px rgba(0, 0, 0, 0.18) !important;
+    transition: transform 0.16s ease, box-shadow 0.16s ease, filter 0.16s ease;
+}
+/* Trailing right-arrow after the label, kept crisp and quiet. */
+.st-key-assistant_fab button p::after {
+    content: "\2192";
+    margin-left: 0.55rem;
+    font-size: 0.95em;
+    opacity: 0.85;
+    transition: transform 0.16s ease;
 }
 .st-key-assistant_fab button:hover {
-    background: #2d6577 !important;
-    background-color: #2d6577 !important;
-    color: #ffffff !important;
-    transform: translateY(-2px);
-    box-shadow: 0 14px 32px rgba(36, 82, 97, 0.6), 0 3px 8px rgba(0, 0, 0, 0.3) !important;
+    filter: brightness(1.06);
+    transform: translateY(-1px);
+    box-shadow:
+        0 11px 26px rgba(255, 54, 33, 0.4),
+        0 3px 8px rgba(0, 0, 0, 0.22) !important;
+}
+.st-key-assistant_fab button:hover p::after {
+    transform: translateX(2px);
+}
+.st-key-assistant_fab button:active {
+    filter: brightness(0.96);
+    transform: translateY(0);
+    box-shadow:
+        0 5px 14px rgba(255, 54, 33, 0.35),
+        0 1px 4px rgba(0, 0, 0, 0.2) !important;
+}
+/* Accessible keyboard focus: crisp white ring inside the red pill. */
+.st-key-assistant_fab button:focus-visible {
+    outline: 2px solid #ffffff !important;
+    outline-offset: -4px;
 }
 .st-key-assistant_fab button p,
 .st-key-assistant_fab button span {
     color: #ffffff !important;
+}
+@media (max-width: 640px) {
+    .st-key-assistant_fab button {
+        padding: 0.55rem 0.95rem 0.55rem 0.85rem !important;
+        font-size: 0.86rem !important;
+    }
 }
 /* Chat popup: the drawer container carries the st-key-assistant_drawer class,
    so it can be pinned directly (no :has() needed). The panel scrolls; the
