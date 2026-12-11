@@ -140,6 +140,8 @@ def render_assistant_fab(persona_key: Optional[str] = None) -> None:
         "AI Assistant",
         icon=":material/close:" if st.session_state.assistant_open else ":material/auto_awesome:",
         key="assistant_fab",
+        type="primary",
+        width="content",
     ):
         st.session_state.assistant_open = not st.session_state.assistant_open
         st.rerun()

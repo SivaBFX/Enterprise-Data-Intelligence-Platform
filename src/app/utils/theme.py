@@ -1645,7 +1645,7 @@ section[data-testid="stSidebar"] .dbx-sidebar-fill { display: none !important; }
     right: 1.35rem;
     bottom: 1.25rem;
     z-index: 1002;
-    width: auto !important;
+    width: fit-content !important;
 }
 .st-key-assistant_fab button {
     background-color: #ff3621 !important;
@@ -1658,10 +1658,22 @@ section[data-testid="stSidebar"] .dbx-sidebar-fill { display: none !important; }
     font-weight: 600 !important;
     font-size: 0.92rem !important;
     letter-spacing: 0.01em;
+    width: fit-content !important;
+    min-height: 2.5rem !important;
     box-shadow:
         0 8px 20px rgba(255, 54, 33, 0.32),
         0 2px 6px rgba(0, 0, 0, 0.18) !important;
     transition: transform 0.16s ease, box-shadow 0.16s ease, filter 0.16s ease;
+}
+/* The label must never collapse: the 1.68 button renders with
+   containerWidth styles, so pin its width to the text. */
+.st-key-assistant_fab button p {
+    display: block !important;
+    min-width: max-content !important;
+    width: auto !important;
+    white-space: nowrap !important;
+    overflow: visible !important;
+    color: #ffffff !important;
 }
 /* Trailing right-arrow after the label, kept crisp and quiet. */
 .st-key-assistant_fab button p::after {
