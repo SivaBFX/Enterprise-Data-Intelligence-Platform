@@ -1779,16 +1779,18 @@ section[data-testid="stSidebar"] .dbx-sidebar-fill { display: none !important; }
         width: auto !important;
     }
 }
-/* Persona perspective switcher: premium dark dropdown trigger at the top
-   of the sidebar (icon + persona name + chevron), opening a clean flyout
-   menu that lists every authorized persona with the active one highlighted
-   in the Databricks brand color. The flyout is portal-positioned by
-   Streamlit, so it can never be clipped by the sidebar. */
-.st-key-sidebar_persona_switcher {
+/* Persona perspective switcher: premium dark dropdown trigger inside the
+   decision workspace header (icon + persona name + chevron), opening a
+   clean flyout menu that lists every authorized persona with the active
+   one highlighted in the Databricks brand color. The flyout is
+   portal-positioned by Streamlit, so it can never be clipped. */
+.st-key-hero_persona_switcher {
     width: 100% !important;
-    margin: 0.15rem 0 0.7rem;
+    max-width: 260px;
+    margin-left: auto;
+    margin-bottom: 0.45rem;
 }
-.st-key-sidebar_persona_switcher div[data-testid="stPopover"] button {
+.st-key-hero_persona_switcher div[data-testid="stPopover"] button {
     width: 100% !important;
     min-height: 30px !important;
     height: 30px !important;
@@ -1804,11 +1806,11 @@ section[data-testid="stSidebar"] .dbx-sidebar-fill { display: none !important; }
     gap: 0.35rem;
     box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2) !important;
 }
-.st-key-sidebar_persona_switcher div[data-testid="stPopover"] button:hover {
+.st-key-hero_persona_switcher div[data-testid="stPopover"] button:hover {
     background: #2B3038 !important;
     border-color: #4A515B !important;
 }
-.st-key-sidebar_persona_switcher div[data-testid="stPopover"] button p {
+.st-key-hero_persona_switcher div[data-testid="stPopover"] button p {
     color: #F2F3F5 !important;
     font-size: 0.7rem !important;
     font-weight: 600 !important;
@@ -1816,16 +1818,19 @@ section[data-testid="stSidebar"] .dbx-sidebar-fill { display: none !important; }
     overflow: hidden;
     text-overflow: ellipsis;
 }
-.st-key-sidebar_persona_switcher div[data-testid="stPopover"] button svg {
+.st-key-hero_persona_switcher div[data-testid="stPopover"] button svg {
     width: 13px;
     height: 13px;
     flex: 0 0 13px;
 }
-.st-key-sidebar_persona_switcher div[data-testid="stPopover"] button::after {
+.st-key-hero_persona_switcher div[data-testid="stPopover"] button::after {
     content: "▾";
     margin-left: auto;
     font-size: 0.62rem;
     opacity: 0.75;
+}
+.ai-page-meta-switcher {
+    margin-top: 0.45rem;
 }
 /* Flyout menu rows (popover content portals to <body>, so these rules
    target the popover body globally; the app uses no other popovers). */

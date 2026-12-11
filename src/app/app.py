@@ -118,6 +118,8 @@ def _render_authorized_hero_and_personas(
             f"Signed in as {auth_ctx.identity.display_name}" if active_persona else None
         ),
         status_tone="success",
+        active_persona=active_persona,
+        authorized_personas=authorized,
     )
     if auth_ctx.tamper_detected:
         st.caption("Notice: Requested persona is not in your authorized Databricks groups; restored an authorized view.")

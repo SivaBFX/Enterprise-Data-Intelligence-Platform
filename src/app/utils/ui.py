@@ -210,8 +210,6 @@ def _render_nav_item(
 def render_sidebar(
     active_page: str = "Executive Overview",
     allowed_pages: Optional[Collection[str]] = None,
-    active_persona: Any = None,
-    authorized_personas: Optional[Collection[Any]] = None,
 ) -> None:
     """Render authorized navigation destinations distributed over the full sidebar height."""
     allowed_set = set(allowed_pages) if allowed_pages is not None else None
@@ -241,45 +239,6 @@ def render_sidebar(
             '</div>'
             '</div>'
         )
-
-        persona_list = list(authorized_personas) if authorized_personas else []
-        if len(persona_list) > 1:
-            active_name = (
-                str(getattr(active_persona, "display_name", "") or "") or None
-                if active_persona is not None
-                else None
-            )
-            with st.container(key="sidebar_persona_switcher"):
-                trigger = active_persona if active_persona is not None else persona_list[0]
-                trigger_name = str(getattr(trigger, "display_name", "") or "Perspective")
-                with st.popover(
-                    trigger_name,
-                    icon=str(getattr(trigger, "icon", "") or ":material/switch_account:"),
-                    use_container_width=True,
-                ):
-                    for p in persona_list:
-                        p_name = str(getattr(p, "display_name", "") or "")
-                        if not p_name:
-                            continue
-                        is_active = active_name is not None and p_name == active_name
-                        option_key = p_name.lower().replace(" ", "_").replace("&", "and")
-                        if st.button(
-                            p_name,
-                            icon=str(getattr(p, "icon", "") or ""),
-                            key=f"sidebar_persona_opt_{option_key}",
-                            type="primary" if is_active else "secondary",
-                            width="stretch",
-                        ):
-                            if not is_active:
-                                st.session_state["ai_active_persona"] = p_name
-                                for _stale_key in (
-                                    "genie_last_response",
-                                    "genie_conversation_id",
-                                    "genie_home_pending",
-                                    "genie_question_input",
-                                ):
-                                    st.session_state.pop(_stale_key, None)
-                                st.rerun()
 
         with st.container(key="workspace_sidebar_groups"):
             for group, items in visible_groups:
@@ -436,12 +395,7 @@ def render_header(
     authorized_personas: Optional[Collection[Any]] = None,
 ) -> None:
     """Render the enterprise SaaS shell: light sidebar + top navigation."""
-    render_sidebar(
-        active_page=active_page,
-        allowed_pages=allowed_pages,
-        active_persona=active_persona,
-        authorized_personas=authorized_personas,
-    )
+    render_sidebar(active_page=active_page, allowed_pages=allowed_pages)
     render_top_navigation(
         breadcrumbs=["Residential Property Intelligence", active_page],
         current_page=active_page,
@@ -456,6 +410,73 @@ def render_header(
     render_assistant_fab()
 
 
+def _render_page_header_with_switcher(
+    title: str,
+    eyebrow_html: str,
+    desc_html: str,
+    reporting_period: Optional[str],
+    status_text: Optional[str],
+    status_tone: str,
+    active_persona: Any,
+    persona_list: List[Any],
+) -> None:
+    """Decision-workspace variant of the page header: the persona perspective
+    switcher lives inside the header itself (right column), above the
+    identity pill — the dropdown that switches the whole decision view."""
+    left_col, right_col = st.columns([3.4, 1.15], vertical_alignment="bottom")
+    with left_col:
+        _render_html(
+            '<div class="ai-page-header">'
+            '<div class="ai-page-header-main">'
+            f"{eyebrow_html}"
+            f'<h1 class="ai-page-title">{_escape(title)}</h1>'
+            f"{desc_html}"
+            "</div>"
+            "</div>"
+        )
+    with right_col:
+        with st.container(key="hero_persona_switcher"):
+            trigger_name = str(getattr(active_persona, "display_name", "") or "Perspective")
+            with st.popover(
+                trigger_name,
+                icon=str(getattr(active_persona, "icon", "") or ":material/switch_account:"),
+                use_container_width=True,
+            ):
+                for persona in persona_list:
+                    p_name = str(getattr(persona, "display_name", "") or "")
+                    if not p_name:
+                        continue
+                    is_active = p_name == trigger_name
+                    option_key = p_name.lower().replace(" ", "_").replace("&", "and")
+                    if st.button(
+                        p_name,
+                        icon=str(getattr(persona, "icon", "") or ""),
+                        key=f"hero_persona_opt_{option_key}",
+                        type="primary" if is_active else "secondary",
+                        width="stretch",
+                    ):
+                        if not is_active:
+                            st.session_state["ai_active_persona"] = p_name
+                            for _stale_key in (
+                                "genie_last_response",
+                                "genie_conversation_id",
+                                "genie_home_pending",
+                                "genie_question_input",
+                            ):
+                                st.session_state.pop(_stale_key, None)
+                            st.rerun()
+        meta_parts = []
+        if reporting_period:
+            meta_parts.append(f'<span class="ai-period-pill">{_escape(reporting_period)}</span>')
+        if status_text:
+            meta_parts.append(status_badge_html(status_text, tone=status_tone))
+        if meta_parts:
+            _render_html(
+                '<div class="ai-page-meta ai-page-meta-switcher">'
+                f'{"".join(meta_parts)}</div>'
+            )
+
+
 def render_page_header(
     title: str,
     description: str = "",
@@ -463,6 +484,8 @@ def render_page_header(
     reporting_period: Optional[str] = None,
     status_text: Optional[str] = None,
     status_tone: str = "success",
+    active_persona: Any = None,
+    authorized_personas: Optional[Collection[Any]] = None,
 ) -> None:
     """Render a consistent enterprise page header with optional period and status."""
     eyebrow_html = (
@@ -475,6 +498,20 @@ def render_page_header(
         if description
         else ""
     )
+
+    persona_list = list(authorized_personas) if authorized_personas else []
+    if len(persona_list) > 1 and active_persona is not None:
+        _render_page_header_with_switcher(
+            title=title,
+            eyebrow_html=eyebrow_html,
+            desc_html=desc_html,
+            reporting_period=reporting_period,
+            status_text=status_text,
+            status_tone=status_tone,
+            active_persona=active_persona,
+            persona_list=persona_list,
+        )
+        return
 
     meta_parts = []
     if reporting_period:
