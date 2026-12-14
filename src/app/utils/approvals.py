@@ -32,7 +32,7 @@ from typing import Any, Dict, FrozenSet, List, Optional, Tuple
 import pandas as pd
 import streamlit as st
 
-from utils import approval_store
+from utils import approval_store, notifications
 from utils.authorization import AuthorizationContext, PERSONA_BY_KEY
 from utils.database import coerce_numeric
 from utils.monitoring import record_event
@@ -1168,6 +1168,32 @@ def create_delegation(
                 "created_at": record["created_at"],
             }
         )
+    # Fail-open: notification problems must never block the delegation.
+    notifications.queue_delegation_granted(
+        to_user_id=cleaned_to_id,
+        to_user_name=cleaned_to_name,
+        from_user_name=from_name,
+        domain=cleaned_domain,
+        stage_key=cleaned_stage,
+        scope_desc=(
+            "entire domain" if scope_type == DELEGATION_SCOPE_ALL else
+            f"{scope_type} {cleaned_scope_value}" if cleaned_scope_value else scope_type
+        ),
+        limit_desc=(
+            f"financial limit ${cleaned_max:,.0f}"
+            if cleaned_max is not None
+            else "no financial limit"
+        ),
+        expires_desc=(
+            f"expires {record['expires_at']}"
+            if record["expires_at"]
+            else "permanent reassignment"
+        ),
+        reason=record["reason"],
+        request_id=(
+            str(request_item.get("id") or "") if request_item is not None else ""
+        ),
+    )
     return record
 
 
@@ -1216,6 +1242,19 @@ def revoke_delegation(auth_ctx: AuthorizationContext, delegation_id: str) -> Dic
                 "created_at": delegation["revoked_at"],
             }
         )
+    # Fail-open: notification problems must never block the revocation.
+    notifications.queue_delegation_revoked(
+        to_user_id=str(delegation.get("to_user_id") or ""),
+        to_user_name=str(delegation.get("to_user_name") or ""),
+        from_user_name=auth_ctx.identity.display_name,
+        domain=str(delegation.get("domain") or ""),
+        stage_key=str(delegation.get("stage_key") or ""),
+        request_id=(
+            str(delegation.get("scope_value") or "")
+            if str(delegation.get("scope_type") or "") == DELEGATION_SCOPE_REQUEST
+            else ""
+        ),
+    )
     return delegation
 
 
@@ -1416,6 +1455,17 @@ def process_approval_action(
             duration_ms=0.0,
             detail=f"action=reject persona={persona_key} actor={actor} has_comment={bool(cleaned_comment)}",
         )
+        # Fail-open: notification problems must never block the decision.
+        notifications.queue_decision_notice(
+            recipient_id=_request_submitted_by(record),
+            title=str(((record.get("payload") or {}).get("title")) or request_id),
+            status_label=str(WORKFLOW_STATUS_META.get(STATUS_REJECTED, {}).get("label", "Rejected")),
+            actor_name=actor_name,
+            comment=cleaned_comment,
+            on_behalf_of_name=str((via_delegation or {}).get("from_user_name") or ""),
+            request_id=request_id,
+            domain=domain,
+        )
         saved = approval_store.load_request(request_id) or record
         return _state_entry(saved)
 
@@ -1428,6 +1478,17 @@ def process_approval_action(
             status="warning",
             duration_ms=0.0,
             detail=f"action=request_changes persona={persona_key} actor={actor} has_comment={bool(cleaned_comment)}",
+        )
+        # Fail-open: notification problems must never block the decision.
+        notifications.queue_decision_notice(
+            recipient_id=_request_submitted_by(record),
+            title=str(((record.get("payload") or {}).get("title")) or request_id),
+            status_label=str(WORKFLOW_STATUS_META.get(STATUS_CHANGES_REQUESTED, {}).get("label", "Changes Requested")),
+            actor_name=actor_name,
+            comment=cleaned_comment,
+            on_behalf_of_name=str((via_delegation or {}).get("from_user_name") or ""),
+            request_id=request_id,
+            domain=domain,
         )
         saved = approval_store.load_request(request_id) or record
         return _state_entry(saved)
@@ -1488,6 +1549,17 @@ def process_approval_action(
             status="ok",
             duration_ms=0.0,
             detail=f"action=approve status=approved persona={persona_key} actor={actor} has_comment={bool(cleaned_comment)}",
+        )
+        # Fail-open: notification problems must never block the decision.
+        notifications.queue_decision_notice(
+            recipient_id=_request_submitted_by(record),
+            title=str(((record.get("payload") or {}).get("title")) or request_id),
+            status_label=str(WORKFLOW_STATUS_META.get(STATUS_APPROVED, {}).get("label", "Approved")),
+            actor_name=actor_name,
+            comment=cleaned_comment,
+            on_behalf_of_name=str((via_delegation or {}).get("from_user_name") or ""),
+            request_id=request_id,
+            domain=domain,
         )
     else:
         _save(STATUS_PENDING)

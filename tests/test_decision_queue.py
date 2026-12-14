@@ -11,6 +11,7 @@ from tests._test_env import install_test_stubs
 st_stub = install_test_stubs()
 
 import utils.approval_store as approval_store  # noqa: E402
+import utils.notifications as notifications  # noqa: E402
 import utils.persona_views as pv  # noqa: E402
 
 
@@ -69,9 +70,18 @@ def _decision_item(item_id: str = "mkt_attention", **overrides):
 
 class DecisionQueueTest(unittest.TestCase):
     def setUp(self):
+        self._recipients_backup = os.environ.get("NOTIFICATIONS_DECISION_RECIPIENTS")
+        os.environ.pop("NOTIFICATIONS_DECISION_RECIPIENTS", None)
         os.environ["APPROVAL_STORE_MODE"] = "memory"
         approval_store.reset_backend_cache()
+        notifications.reset_outbox()
         st_stub.session_state.clear()
+
+    def tearDown(self):
+        if self._recipients_backup is None:
+            os.environ.pop("NOTIFICATIONS_DECISION_RECIPIENTS", None)
+        else:
+            os.environ["NOTIFICATIONS_DECISION_RECIPIENTS"] = self._recipients_backup
 
     def test_resolved_ids_are_persona_scoped_and_lazy(self):
         first = pv.resolved_decision_ids("asset_manager")
@@ -160,6 +170,77 @@ class DecisionQueueTest(unittest.TestCase):
         pv.render_decision_queue(denied, [_decision_item("mkt_attention")])
         joined = "".join(st_stub.captured_markdown[before:])
         self.assertNotIn("Action needed", joined)
+    # -- decision-queue email notifications (outbox) --------------------------
+
+    def _outbox_rows(self):
+        return list(notifications._MEM_OUTBOX.values())
+
+    def test_new_decision_proposal_notifies_recipients_once(self):
+        auth_ctx, persona = _fake_auth()
+        os.environ["NOTIFICATIONS_DECISION_RECIPIENTS"] = '{"asset_manager": ["u-am1"]}'
+        item = _decision_item("mkt_attention")
+        self.assertEqual(pv._ensure_decision_request(auth_ctx, persona, item), "pending")
+        rows = self._outbox_rows()
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["category"], "decision_queue_proposal")
+        self.assertEqual(rows[0]["recipient_id"], "u-am1")
+        self.assertEqual(rows[0]["request_id"], "decision_queue::mkt_attention")
+        self.assertIn("Review 2 markets trailing portfolio targets", rows[0]["subject"])
+        # Re-render of the same pending proposal does not notify again.
+        pv._ensure_decision_request(auth_ctx, persona, item)
+        self.assertEqual(len(self._outbox_rows()), 1)
+        # Undo/reset re-opens the proposal and notifies again.
+        pv._ensure_decision_request(auth_ctx, persona, item, reset=True)
+        self.assertEqual(len(self._outbox_rows()), 2)
+
+    def test_decision_proposal_without_recipients_stays_silent(self):
+        auth_ctx, persona = _fake_auth()
+        self.assertEqual(
+            pv._ensure_decision_request(auth_ctx, persona, _decision_item("x")),
+            "pending",
+        )
+        self.assertEqual(self._outbox_rows(), [])
+        self.assertTrue(
+            pv._log_decision_action(
+                auth_ctx, persona, _decision_item("x"), "approve", "Sales head",
+                date(2026, 12, 10), "Agreed",
+            )
+        )
+        self.assertEqual(self._outbox_rows(), [])
+
+    def test_decision_signoff_notifies_recipients(self):
+        auth_ctx, persona = _fake_auth()
+        os.environ["NOTIFICATIONS_DECISION_RECIPIENTS"] = '{"asset_manager": ["u-am1", "u-am2"]}'
+        item = _decision_item("capex_overrun")
+        ok = pv._log_decision_action(
+            auth_ctx, persona, item, "reject", "Asset Manager", date(2026, 12, 10), "Too risky"
+        )
+        self.assertTrue(ok)
+        rows = self._outbox_rows()
+        self.assertEqual(len(rows), 2)
+        self.assertTrue(all(r["category"] == "decision_queue_resolution" for r in rows))
+        self.assertEqual(sorted(r["recipient_id"] for r in rows), ["u-am1", "u-am2"])
+        self.assertIn("Rejected", rows[0]["subject"])
+        self.assertIn("Asset Manager", rows[0]["body"])
+        self.assertIn("Too risky", rows[0]["body"])
+
+    def test_notification_failure_never_breaks_decision_flow(self):
+        auth_ctx, persona = _fake_auth()
+        os.environ["NOTIFICATIONS_DECISION_RECIPIENTS"] = '{"asset_manager": ["u-am1"]}'
+        with patch.object(
+            notifications, "enqueue_notification", side_effect=ValueError("outbox down")
+        ):
+            self.assertEqual(
+                pv._ensure_decision_request(auth_ctx, persona, _decision_item("y")),
+                "pending",
+            )
+            self.assertTrue(
+                pv._log_decision_action(
+                    auth_ctx, persona, _decision_item("y"), "defer", "Asset Manager",
+                    date(2026, 12, 10), "",
+                )
+            )
+        self.assertEqual(self._outbox_rows(), [])
 
 
 if __name__ == "__main__":

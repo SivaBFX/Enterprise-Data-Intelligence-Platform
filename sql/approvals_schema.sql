@@ -73,6 +73,28 @@ CREATE TABLE IF NOT EXISTS workspace.approvals.approval_delegations (
 USING DELTA
 COMMENT 'Stage approval authority delegations (time-bound, scope- and amount-limited)';
 
+-- Transactional notification outbox: the app only enqueues rows
+-- (see utils/notifications.py); a scheduled job drains them over SMTP.
+CREATE TABLE IF NOT EXISTS workspace.approvals.approval_notifications_outbox (
+  notification_id  STRING NOT NULL,
+  category         STRING NOT NULL,              -- decision_recorded|delegation_granted|delegation_revoked
+  recipient_id     STRING NOT NULL,              -- workspace user id (never a system actor)
+  recipient_email  STRING,                       -- resolved at drain time via NOTIFICATIONS_USER_EMAILS when empty
+  recipient_name   STRING,
+  subject          STRING NOT NULL,
+  body             STRING NOT NULL,
+  request_id       STRING,
+  domain           STRING,
+  status           STRING NOT NULL,              -- pending|sent|failed
+  attempts         INT,                          -- delivery attempts; failed rows can be reset to 'pending'
+  last_error       STRING,
+  created_at       STRING NOT NULL,
+  sent_at          STRING,
+  CONSTRAINT approval_notifications_outbox_pk PRIMARY KEY (notification_id)
+)
+USING DELTA
+COMMENT 'Approval workflow email notification outbox (durable queue drained by a scheduled job)';
+
 -- One-time upgrade path for deployments created before delegations existed.
 -- Databricks does not support ADD COLUMN IF NOT EXISTS; check the existing
 -- columns first and skip these two statements if they are already present.
@@ -85,6 +107,7 @@ ALTER TABLE workspace.approvals.approval_events ADD COLUMN on_behalf_of_name STR
 -- GRANT SELECT, MODIFY ON TABLE workspace.approvals.approval_requests TO `app-service-principal`;
 -- GRANT INSERT, SELECT ON TABLE workspace.approvals.approval_events TO `app-service-principal`;
 -- GRANT SELECT, MODIFY ON TABLE workspace.approvals.approval_delegations TO `app-service-principal`;
+-- GRANT SELECT, MODIFY ON TABLE workspace.approvals.approval_notifications_outbox TO `app-service-principal`;
 
 -- Retention: keep the full audit history; requests are small and can be
 -- time-traveled via Delta history if ever needed.

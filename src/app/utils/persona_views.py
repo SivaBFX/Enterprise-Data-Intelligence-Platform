@@ -9,7 +9,7 @@ import pandas as pd
 import altair as alt
 import streamlit as st
 
-from utils import approval_store
+from utils import approval_store, notifications
 from utils.authorization import AuthorizationContext, PERSONA_BY_KEY, PersonaSpec
 from utils.database import (
     coerce_numeric,
@@ -2273,6 +2273,12 @@ def _ensure_decision_request(
             duration_ms=0.0,
             detail=f"seed error={type(exc).__name__}",
         )
+    else:
+        # Fail-open: email the persona's configured recipients once per newly
+        # opened proposal (re-renders of the same pending proposal stay silent;
+        # an Undo reset re-opens it and notifies again).
+        if existing is None or reset:
+            notifications.queue_decision_queue_proposal(persona.key, item)
     return "pending"
 
 
@@ -2382,6 +2388,15 @@ def _log_decision_action(
         status="ok",
         duration_ms=0.0,
         detail=f"action={action} role={role}",
+    )
+    # Fail-open: email the persona's configured recipients of the outcome.
+    notifications.queue_decision_queue_resolution(
+        persona.key,
+        item,
+        action,
+        str(role or persona.display_name),
+        date_txt=date_txt,
+        comment=comment,
     )
     return True
 
