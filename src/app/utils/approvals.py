@@ -23,14 +23,17 @@ Redesign (v2):
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 import html
+import json
+import os
 import re
+import uuid
 from typing import Any, Dict, FrozenSet, List, Optional, Tuple
 
 import pandas as pd
 import streamlit as st
 
 from utils import approval_store
-from utils.authorization import AuthorizationContext
+from utils.authorization import AuthorizationContext, PERSONA_BY_KEY
 from utils.database import coerce_numeric
 from utils.monitoring import record_event
 from utils.ui import render_empty_state, render_section_header, status_badge_html
@@ -106,51 +109,178 @@ class ApprovalStage:
         }
 
 
-def _capex_stages(amount: float) -> List[ApprovalStage]:
-    if amount >= CAPEX_EXEC_QUORUM_THRESHOLD:
-        return [
-            ApprovalStage("operational_review", "Operational Review", frozenset({"maintenance_capex"}), 1),
-            ApprovalStage("exec_signoff", "Executive Sign-off", frozenset({"portfolio_exec"}), 2),
-        ]
-    if amount >= CAPEX_EXEC_APPROVAL_THRESHOLD:
-        return [
-            ApprovalStage("operational_review", "Operational Review", frozenset({"maintenance_capex"}), 1),
-            ApprovalStage("exec_signoff", "Executive Sign-off", frozenset({"portfolio_exec"}), 1),
-        ]
-    return [
-        ApprovalStage("governance_review", "Governance Review", frozenset({"maintenance_capex", "portfolio_exec"}), 1),
-    ]
+# Tiers are evaluated top to bottom; the first tier whose min_amount /
+# priority predicate matches the request supplies the approval chain.
+# Defaults below reproduce the built-in routing exactly; override via the
+# APPROVAL_STAGE_CONFIG environment variable or st.secrets["approval_stage_config"]
+# (JSON: {"<domain>": {"tiers": [{"min_amount"|"priority": ..., "stages":
+# [{"key", "label", "personas", "quorum"}]}]}}). Unknown personas fail closed.
+DEFAULT_STAGE_TIERS: Dict[str, List[Dict[str, Any]]] = {
+    DOMAIN_CAPEX: [
+        {
+            "min_amount": CAPEX_EXEC_QUORUM_THRESHOLD,
+            "stages": [
+                {"key": "operational_review", "label": "Operational Review", "personas": ["maintenance_capex"], "quorum": 1},
+                {"key": "exec_signoff", "label": "Executive Sign-off", "personas": ["portfolio_exec"], "quorum": 2},
+            ],
+        },
+        {
+            "min_amount": CAPEX_EXEC_APPROVAL_THRESHOLD,
+            "stages": [
+                {"key": "operational_review", "label": "Operational Review", "personas": ["maintenance_capex"], "quorum": 1},
+                {"key": "exec_signoff", "label": "Executive Sign-off", "personas": ["portfolio_exec"], "quorum": 1},
+            ],
+        },
+        {
+            "min_amount": 0.0,
+            "stages": [
+                {"key": "governance_review", "label": "Governance Review", "personas": ["maintenance_capex", "portfolio_exec"], "quorum": 1},
+            ],
+        },
+    ],
+    DOMAIN_MAINTENANCE: [
+        {
+            "min_amount": MAINT_EXEC_APPROVAL_THRESHOLD,
+            "stages": [
+                {"key": "ops_review", "label": "Operations Review", "personas": ["maintenance_capex"], "quorum": 1},
+                {"key": "exec_signoff", "label": "Executive Sign-off", "personas": ["portfolio_exec"], "quorum": 1},
+            ],
+        },
+        {
+            "min_amount": 0.0,
+            "stages": [
+                {"key": "ops_review", "label": "Operations Review", "personas": ["maintenance_capex"], "quorum": 1},
+            ],
+        },
+    ],
+    DOMAIN_CORRECTIVE_ACTION: [
+        {
+            "priority": "Critical",
+            "stages": [
+                {"key": "asset_review", "label": "Asset Manager Review", "personas": ["asset_manager"], "quorum": 1},
+                {"key": "exec_signoff", "label": "Executive Sign-off", "personas": ["portfolio_exec"], "quorum": 1},
+            ],
+        },
+        {
+            "priority": "*",
+            "stages": [
+                {"key": "asset_review", "label": "Asset Manager Review", "personas": ["asset_manager"], "quorum": 1},
+            ],
+        },
+    ],
+}
+
+_STAGE_CONFIG_ENV_VAR = "APPROVAL_STAGE_CONFIG"
+_STAGE_CONFIG_SECRETS_KEY = "approval_stage_config"
 
 
-def _maintenance_stages(amount: float) -> List[ApprovalStage]:
-    if amount >= MAINT_EXEC_APPROVAL_THRESHOLD:
-        return [
-            ApprovalStage("ops_review", "Operations Review", frozenset({"maintenance_capex"}), 1),
-            ApprovalStage("exec_signoff", "Executive Sign-off", frozenset({"portfolio_exec"}), 1),
-        ]
-    return [ApprovalStage("ops_review", "Operations Review", frozenset({"maintenance_capex"}), 1)]
+def _load_stage_config_override() -> Optional[Dict[str, Any]]:
+    """Read optional stage-authority overrides (st.secrets first, then env JSON)."""
+    raw = ""
+    try:
+        secrets = getattr(st, "secrets", None)
+        if secrets is not None:
+            try:
+                raw = str(secrets.get(_STAGE_CONFIG_SECRETS_KEY) or "")
+            except Exception:
+                raw = ""
+    except Exception:
+        raw = ""
+    if not raw:
+        raw = os.getenv(_STAGE_CONFIG_ENV_VAR, "")
+    if not raw:
+        return None
+    try:
+        parsed = json.loads(raw)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"Invalid {_STAGE_CONFIG_ENV_VAR} JSON: {exc}") from exc
+    if not isinstance(parsed, dict) or not parsed:
+        raise ValueError(f"{_STAGE_CONFIG_ENV_VAR} must be a non-empty JSON object keyed by domain.")
+    return parsed
 
 
-def _corrective_stages(item: Dict[str, Any]) -> List[ApprovalStage]:
-    is_critical = bool(item.get("priority") == "Critical")
-    if is_critical:
-        return [
-            ApprovalStage("asset_review", "Asset Manager Review", frozenset({"asset_manager"}), 1),
-            ApprovalStage("exec_signoff", "Executive Sign-off", frozenset({"portfolio_exec"}), 1),
-        ]
-    return [ApprovalStage("asset_review", "Asset Manager Review", frozenset({"asset_manager"}), 1)]
+def _validate_stage_tiers(domain: str, tiers: List[Dict[str, Any]]) -> None:
+    """Fail closed on malformed stage configuration (unknown personas, bad quorums)."""
+    if not isinstance(tiers, list) or not tiers:
+        raise ValueError(f"Stage config for '{domain}' must be a non-empty list of tiers.")
+    for tier in tiers:
+        stages = tier.get("stages")
+        if not isinstance(stages, list) or not stages:
+            raise ValueError(f"Each tier for '{domain}' must define a non-empty 'stages' list.")
+        for stage in stages:
+            key = str(stage.get("key") or "").strip()
+            if not key:
+                raise ValueError(f"Stage keys for '{domain}' must be non-empty.")
+            personas = stage.get("personas")
+            if not isinstance(personas, list) or not personas:
+                raise ValueError(f"Stage '{key}' for '{domain}' must list at least one persona.")
+            unknown = [str(p) for p in personas if str(p) not in PERSONA_BY_KEY]
+            if unknown:
+                raise ValueError(f"Unknown personas in stage '{key}': {', '.join(unknown)}.")
+            if int(stage.get("quorum") or 1) < 1:
+                raise ValueError(f"Stage '{key}' quorum must be >= 1.")
+
+
+def _stage_tiers_for_domain(domain: str) -> List[Dict[str, Any]]:
+    """Resolve the effective tier rules for a domain (defaults plus overrides)."""
+    override = _load_stage_config_override()
+    if override is not None and domain in override:
+        spec = override[domain]
+        if not isinstance(spec, dict) or "tiers" not in spec:
+            raise ValueError(f"Stage config override for '{domain}' must contain a 'tiers' list.")
+        tiers = spec["tiers"]
+    else:
+        tiers = DEFAULT_STAGE_TIERS.get(domain, [])
+    if not tiers:
+        raise ValueError(f"Unsupported approval domain: {domain!r}")
+    _validate_stage_tiers(domain, tiers)
+    return tiers
 
 
 def resolve_stages(domain: str, request_item: Dict[str, Any]) -> List[ApprovalStage]:
     """Resolve the ordered approval chain for a request from its domain and tier."""
+    tiers = _stage_tiers_for_domain(domain)
     amount = float(request_item.get("amount") or 0.0)
-    if domain == DOMAIN_CAPEX:
-        return _capex_stages(amount)
-    if domain == DOMAIN_MAINTENANCE:
-        return _maintenance_stages(amount)
-    if domain == DOMAIN_CORRECTIVE_ACTION:
-        return _corrective_stages(request_item)
-    raise ValueError(f"Unsupported approval domain: {domain!r}")
+    priority = str(request_item.get("priority") or "")
+    selected: Optional[Dict[str, Any]] = None
+    for tier in tiers:
+        min_amount = tier.get("min_amount")
+        want_priority = str(tier.get("priority") or "*")
+        if min_amount is not None and amount < float(min_amount):
+            continue
+        if want_priority != "*" and want_priority != priority:
+            continue
+        selected = tier
+        break
+    if selected is None:
+        selected = tiers[-1]
+    stages: List[ApprovalStage] = []
+    for stage in selected["stages"]:
+        stages.append(
+            ApprovalStage(
+                key=str(stage["key"]),
+                label=str(stage.get("label") or stage["key"]),
+                personas=frozenset(str(p) for p in stage["personas"]),
+                quorum=int(stage.get("quorum") or 1),
+            )
+        )
+    return stages
+
+
+def list_domain_stages(domain: str) -> List[Dict[str, Any]]:
+    """Unique stage definitions across all tiers of a domain (delegation UI)."""
+    seen: Dict[str, Dict[str, Any]] = {}
+    for tier in _stage_tiers_for_domain(domain):
+        for stage in tier["stages"]:
+            key = str(stage["key"])
+            if key not in seen:
+                seen[key] = {
+                    "key": key,
+                    "label": str(stage.get("label") or key),
+                    "personas": sorted(str(p) for p in stage["personas"]),
+                    "quorum": int(stage.get("quorum") or 1),
+                }
+    return list(seen.values())
 
 
 # ---------------------------------------------------------------------------
@@ -422,6 +552,8 @@ def _state_entry(record: Dict[str, Any]) -> Dict[str, Any]:
         "amount": float(record.get("amount") or 0.0),
         "submitted_by_id": str(record.get("submitted_by") or ""),
         "payload": record.get("payload") or {},
+        "domain": str(record.get("domain") or ""),
+        "request_id": str(record.get("request_id") or ""),
     }
 
 
@@ -521,7 +653,11 @@ def get_request_state(
 # ---------------------------------------------------------------------------
 
 def _is_stage_delegate(auth_ctx: AuthorizationContext, request_id: str) -> bool:
-    """Return True when the acting user holds delegated authority on the current stage."""
+    """True when the acting user holds delegated authority on the current stage.
+
+    Honors both the legacy per-request ``stage_delegates`` field and the
+    time-bound delegation registry.
+    """
     try:
         record = approval_store.load_request(request_id)
     except Exception:
@@ -531,7 +667,9 @@ def _is_stage_delegate(auth_ctx: AuthorizationContext, request_id: str) -> bool:
     spec = _current_stage_spec(record)
     key = str((spec or {}).get("key") or "")
     delegates = set((record.get("stage_delegates") or {}).get(key) or [])
-    return _actor_id(auth_ctx) in delegates
+    if _actor_id(auth_ctx) in delegates:
+        return True
+    return effective_delegation(auth_ctx, str(record.get("domain") or ""), key, record) is not None
 
 
 def _require_domain_access_for_action(
@@ -607,18 +745,28 @@ def check_review_authority(
         delegates = set()
 
     if action == "delegate":
-        if persona_key not in stage_personas and actor not in delegates:
+        if (
+            persona_key not in stage_personas
+            and actor not in delegates
+            and effective_delegation(
+                auth_ctx, domain, stage_key, record if record is not None else request_item
+            )
+            is None
+        ):
             return False, f"Only current-stage reviewers may delegate authority for '{stage_key}'."
         return True, "Authorized to delegate stage authority."
 
     is_delegate = actor in delegates
     if persona_key not in stage_personas and not is_delegate:
-        reviewers = ", ".join(sorted(stage_personas)) or "none"
-        return (
-            False,
-            f"Role '{auth_ctx.active_persona.full_title}' does not hold review authority for stage "
-            f"'{stage_key}' (required: {reviewers}).",
-        )
+        if effective_delegation(
+            auth_ctx, domain, stage_key, record if record is not None else request_item
+        ) is None:
+            reviewers = ", ".join(sorted(stage_personas)) or "none"
+            return (
+                False,
+                f"Role '{auth_ctx.active_persona.full_title}' does not hold review authority for stage "
+                f"'{stage_key}' (required: {reviewers}).",
+            )
 
     if (
         action == "approve"
@@ -635,6 +783,453 @@ def check_review_authority(
 
 
 # ---------------------------------------------------------------------------
+# Stage authority delegation (time-bound, scope- and amount-limited)
+# ---------------------------------------------------------------------------
+
+DELEGATION_SCOPE_ALL = "all"
+DELEGATION_SCOPE_MARKET = "market"
+DELEGATION_SCOPE_PROPERTY = "property"
+DELEGATION_SCOPE_REQUEST = "request"
+DELEGATION_SCOPES = frozenset(
+    {DELEGATION_SCOPE_ALL, DELEGATION_SCOPE_MARKET, DELEGATION_SCOPE_PROPERTY, DELEGATION_SCOPE_REQUEST}
+)
+
+DELEGATION_STATUS_ACTIVE = "active"
+DELEGATION_STATUS_REVOKED = "revoked"
+DELEGATION_STATUS_EXPIRED = "expired"
+
+# Narrower scopes rank higher: a redelegation may never widen (lower rank).
+_SCOPE_RANK = {
+    DELEGATION_SCOPE_ALL: 0,
+    DELEGATION_SCOPE_MARKET: 1,
+    DELEGATION_SCOPE_PROPERTY: 1,
+    DELEGATION_SCOPE_REQUEST: 3,
+}
+
+
+def delegation_status(delegation: Dict[str, Any]) -> str:
+    """Effective status of a delegation: revoked wins, then expiry, else active."""
+    if str(delegation.get("revoked_at") or ""):
+        return DELEGATION_STATUS_REVOKED
+    expiry = _parse_iso(delegation.get("expires_at"))
+    if expiry is not None and _now_utc() >= expiry:
+        return DELEGATION_STATUS_EXPIRED
+    return DELEGATION_STATUS_ACTIVE
+
+
+def delegation_expiry_from_days(days: object) -> Optional[str]:
+    """ISO expiry timestamp N days from now, or None for a permanent reassignment."""
+    try:
+        cleaned = int(days or 0)
+    except (TypeError, ValueError):
+        cleaned = 0
+    if cleaned <= 0:
+        return None
+    return (_now_utc() + timedelta(days=cleaned)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _delegation_payload(request_item: Dict[str, Any]) -> Dict[str, Any]:
+    """Scope fields may live in a nested payload (store records) or top level (display items)."""
+    payload = request_item.get("payload")
+    if isinstance(payload, dict):
+        return payload
+    return request_item
+
+
+def _scope_covers(delegation: Dict[str, Any], request_item: Dict[str, Any]) -> bool:
+    scope_type = str(delegation.get("scope_type") or DELEGATION_SCOPE_ALL)
+    scope_value = str(delegation.get("scope_value") or "")
+    if scope_type == DELEGATION_SCOPE_ALL:
+        return True
+    payload = _delegation_payload(request_item)
+    if scope_type == DELEGATION_SCOPE_MARKET:
+        return str(payload.get("market_name") or "") == scope_value
+    if scope_type == DELEGATION_SCOPE_PROPERTY:
+        return str(payload.get("property_id") or "") == scope_value
+    if scope_type == DELEGATION_SCOPE_REQUEST:
+        return scope_value in (
+            str(request_item.get("request_id") or ""),
+            str(request_item.get("id") or ""),
+        )
+    return False
+
+
+def _delegation_covers(
+    delegation: Dict[str, Any],
+    domain: str,
+    stage_key: str,
+    request_item: Dict[str, Any],
+) -> Tuple[bool, str]:
+    """Check that an active delegation covers the given domain, stage, and request."""
+    if delegation_status(delegation) != DELEGATION_STATUS_ACTIVE:
+        return False, "Delegation is no longer active."
+    if str(delegation.get("domain") or "") != domain:
+        return False, "Delegation is for a different approval domain."
+    if str(delegation.get("stage_key") or "") != stage_key:
+        return False, "Delegation is for a different approval stage."
+    if not _scope_covers(delegation, request_item):
+        return False, "Delegation scope does not cover this request."
+    max_amount = delegation.get("max_amount")
+    try:
+        amount = float(request_item.get("amount") or 0.0)
+    except (TypeError, ValueError):
+        amount = 0.0
+    if max_amount not in (None, "") and amount > float(max_amount):
+        return False, f"Request amount exceeds the ${float(max_amount):,.0f} delegation limit."
+    return True, "Covered by an active delegation."
+
+
+def _request_submitted_by(request_item: Dict[str, Any]) -> str:
+    payload = request_item.get("payload")
+    payload = payload if isinstance(payload, dict) else {}
+    return str(
+        payload.get("submitted_by_id")
+        or request_item.get("submitted_by_id")
+        or request_item.get("submitted_by")
+        or ""
+    )
+
+
+def effective_delegation(
+    auth_ctx: AuthorizationContext,
+    domain: str,
+    stage_key: str,
+    request_item: Dict[str, Any],
+) -> Optional[Dict[str, Any]]:
+    """Return the active delegation granting the acting user authority, if any.
+
+    Authority granted by the request submitter never counts (separation of
+    duties), so a submitter cannot push their own request through by delegating.
+    """
+    if not stage_key:
+        return None
+    actor = _actor_id(auth_ctx)
+    if not actor:
+        return None
+    submitted_by = _request_submitted_by(request_item)
+    try:
+        candidates = approval_store.load_delegations(to_user_id=actor)
+    except Exception:
+        return None
+    for delegation in candidates:
+        if str(delegation.get("from_user_id") or "") == submitted_by:
+            continue
+        covered, _ = _delegation_covers(delegation, domain, stage_key, request_item)
+        if covered:
+            return delegation
+    return None
+
+
+def _incoming_delegations_for_stage(
+    auth_ctx: AuthorizationContext, domain: str, stage_key: str
+) -> List[Dict[str, Any]]:
+    """Active delegations granted TO the acting user for a domain+stage.
+
+    Unlike ``effective_delegation`` this ignores request-level scope matching:
+    the general delegation path needs every incoming grant for the stage so it
+    can verify the new delegation narrows at least one of them.
+    """
+    actor = _actor_id(auth_ctx)
+    if not actor:
+        return []
+    try:
+        candidates = approval_store.load_delegations(to_user_id=actor)
+    except Exception:
+        return []
+    out: List[Dict[str, Any]] = []
+    for delegation in candidates:
+        if delegation_status(delegation) != DELEGATION_STATUS_ACTIVE:
+            continue
+        if str(delegation.get("domain") or "") != domain:
+            continue
+        if str(delegation.get("stage_key") or "") != stage_key:
+            continue
+        out.append(delegation)
+    return out
+
+
+def _delegation_cycle_exists(from_user: str, to_user: str) -> bool:
+    """Detect whether delegating from_user -> to_user would close a delegation cycle."""
+    if not from_user or not to_user:
+        return False
+    try:
+        all_delegations = approval_store.load_delegations()
+    except Exception:
+        return False
+    grants: Dict[str, List[str]] = {}
+    for delegation in all_delegations:
+        if delegation_status(delegation) == DELEGATION_STATUS_ACTIVE:
+            grants.setdefault(str(delegation.get("from_user_id") or ""), []).append(
+                str(delegation.get("to_user_id") or "")
+            )
+    seen = {to_user}
+    frontier = [to_user]
+    while frontier:
+        current = frontier.pop()
+        for nxt in grants.get(current, []):
+            if nxt == from_user:
+                return True
+            if nxt not in seen:
+                seen.add(nxt)
+                frontier.append(nxt)
+    return False
+
+
+def _persona_holds_stage_authority(
+    auth_ctx: AuthorizationContext, domain: str, stage_key: str
+) -> bool:
+    """True when the active persona is a configured reviewer for the stage."""
+    persona_key = auth_ctx.active_persona.key if auth_ctx.active_persona else ""
+    for stage in list_domain_stages(domain):
+        if str(stage["key"]) == stage_key and persona_key in set(stage["personas"]):
+            return True
+    return False
+
+
+def _redelegate_limits_ok(
+    incoming: Dict[str, Any],
+    scope_type: str,
+    scope_value: str,
+    max_amount: Optional[float],
+    expires_at: Optional[datetime],
+) -> Tuple[bool, str]:
+    """A redelegation may never widen scope, raise limits, or extend expiry."""
+    new_rank = _SCOPE_RANK.get(scope_type, 99)
+    inc_rank = _SCOPE_RANK.get(str(incoming.get("scope_type") or DELEGATION_SCOPE_ALL), 0)
+    if new_rank < inc_rank:
+        return False, "Redelegation cannot widen the scope of the underlying delegation."
+    if (
+        new_rank == inc_rank
+        and inc_rank > 0
+        and str(scope_value or "") != str(incoming.get("scope_value") or "")
+    ):
+        return False, "Redelegation cannot widen the scope of the underlying delegation."
+    inc_max = incoming.get("max_amount")
+    if inc_max not in (None, ""):
+        if max_amount is None or float(max_amount) > float(inc_max):
+            return False, "Redelegation cannot raise the financial limit of the underlying delegation."
+    inc_exp = _parse_iso(incoming.get("expires_at"))
+    if inc_exp is not None and (expires_at is None or expires_at > inc_exp):
+        return False, "Redelegation cannot extend the expiry of the underlying delegation."
+    return True, ""
+
+
+def create_delegation(
+    auth_ctx: AuthorizationContext,
+    domain: str,
+    stage_key: str,
+    to_user_id: str,
+    to_user_name: str,
+    scope_type: str = DELEGATION_SCOPE_ALL,
+    scope_value: str = "",
+    max_amount: Optional[float] = None,
+    expires_at: Optional[str] = None,
+    reason: str = "",
+    request_item: Optional[Dict[str, Any]] = None,
+    page_path: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Create a guarded, auditable delegation of stage approval authority.
+
+    Guardrails: the delegator must hold the authority (directly, or via a
+    narrower delegation); self-delegation, delegating to the submitter, and
+    delegating from the submitter are blocked; circular chains are rejected;
+    redelegations can never widen scope, raise financial limits, or extend
+    expiry. ``expires_at=None`` creates a permanent reassignment.
+    """
+    if not auth_ctx.is_authorized or auth_ctx.active_persona is None:
+        raise PermissionError("Authorized persona context is required to delegate approval authority.")
+
+    cleaned_domain = str(domain or "").strip()
+    if cleaned_domain not in DOMAIN_LABELS or cleaned_domain == DOMAIN_DECISION_QUEUE:
+        raise ValueError(f"Unsupported approval domain: {cleaned_domain!r}")
+    cleaned_stage = str(stage_key or "").strip()
+    known_keys = {str(s["key"]) for s in list_domain_stages(cleaned_domain)}
+    if cleaned_stage not in known_keys:
+        raise ValueError(f"Unknown stage '{cleaned_stage}' for domain '{cleaned_domain}'.")
+    if scope_type not in DELEGATION_SCOPES:
+        raise ValueError(f"Unsupported delegation scope: {scope_type!r}")
+    cleaned_scope_value = str(scope_value or "").strip()
+    if scope_type != DELEGATION_SCOPE_ALL and not cleaned_scope_value:
+        raise ValueError("A scope value is required for market, property, and request scopes.")
+
+    from_user = _actor_id(auth_ctx)
+    from_name = auth_ctx.identity.display_name
+    cleaned_to_id = str(to_user_id or "").strip()
+    cleaned_to_name = str(to_user_name or "").strip()
+    if not cleaned_to_id or not cleaned_to_name:
+        raise ValueError("Delegation requires both a delegate user ID and display name.")
+    if cleaned_to_id == from_user:
+        raise ValueError("You cannot delegate approval authority to yourself.")
+
+    parsed_expiry: Optional[datetime] = None
+    if expires_at not in (None, ""):
+        parsed_expiry = _parse_iso(expires_at)
+        if parsed_expiry is None:
+            raise ValueError("Delegation expiry must be an ISO 8601 timestamp.")
+        if parsed_expiry <= _now_utc():
+            raise ValueError("Delegation expiry must be in the future.")
+    cleaned_max: Optional[float] = None
+    if max_amount not in (None, ""):
+        cleaned_max = float(max_amount)
+        if cleaned_max < 0:
+            raise ValueError("Delegation financial limit cannot be negative.")
+
+    if request_item is not None:
+        # Request-scoped delegations follow the live request workflow.
+        allowed, why = check_review_authority(
+            auth_ctx, request_item, action="delegate", page_path=page_path
+        )
+        if not allowed:
+            raise PermissionError(why)
+        submitted_by = _request_submitted_by(request_item)
+        if submitted_by and submitted_by not in ("gold_monitor", "system"):
+            if cleaned_to_id == submitted_by:
+                raise PermissionError(
+                    "Separation of duties: cannot delegate approval authority to the request submitter."
+                )
+            if from_user == submitted_by:
+                raise PermissionError(
+                    "Separation of duties: the submitter cannot delegate approval authority for their own request."
+                )
+
+    if not _persona_holds_stage_authority(auth_ctx, cleaned_domain, cleaned_stage):
+        incoming = _incoming_delegations_for_stage(auth_ctx, cleaned_domain, cleaned_stage)
+        if not incoming:
+            raise PermissionError(
+                f"Role '{auth_ctx.active_persona.full_title}' does not hold authority for stage "
+                f"'{cleaned_stage}' in domain '{cleaned_domain}' and cannot delegate it."
+            )
+        if not any(
+            _redelegate_limits_ok(inc, scope_type, cleaned_scope_value, cleaned_max, parsed_expiry)[0]
+            for inc in incoming
+        ):
+            raise PermissionError(
+                "Redelegation would widen the scope, raise the financial limit, or extend the "
+                "expiry of the underlying delegation."
+            )
+
+    if _delegation_cycle_exists(from_user, cleaned_to_id):
+        raise PermissionError(
+            "Circular delegation detected: this delegation would create an approval authority cycle."
+        )
+
+    now = _now_utc()
+    delegation_id = (
+        f"dlg_{_slugify(cleaned_domain)}_{_slugify(cleaned_stage)}_{_slugify(from_user)}"
+        f"_{now.strftime('%Y%m%d%H%M%S')}_{uuid.uuid4().hex[:6]}"
+    )
+    record: Dict[str, Any] = {
+        "delegation_id": delegation_id,
+        "from_user_id": from_user,
+        "from_user_name": from_name,
+        "to_user_id": cleaned_to_id,
+        "to_user_name": cleaned_to_name,
+        "domain": cleaned_domain,
+        "stage_key": cleaned_stage,
+        "scope_type": scope_type,
+        "scope_value": cleaned_scope_value,
+        "max_amount": cleaned_max,
+        "created_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "expires_at": (parsed_expiry.strftime("%Y-%m-%dT%H:%M:%SZ") if parsed_expiry else ""),
+        "revoked_at": "",
+        "revoked_by": "",
+        "reason": (reason or "").strip()[:500],
+    }
+    approval_store.save_delegation(record)
+    record_event(
+        category="workflow_delegation",
+        target=f"{cleaned_domain}:{cleaned_stage}",
+        status="warning",
+        duration_ms=0.0,
+        detail=(
+            f"create from={from_user} to={cleaned_to_id} scope={scope_type}"
+            f" max={cleaned_max if cleaned_max is not None else 'unlimited'}"
+            f" expires={record['expires_at'] or 'permanent'}"
+        ),
+    )
+    if request_item is not None:
+        approval_store.append_event(
+            {
+                "request_id": str(request_item.get("id") or ""),
+                "domain": cleaned_domain,
+                "action": "delegate",
+                "actor_id": from_user,
+                "actor_persona": auth_ctx.active_persona.key,
+                "actor_name": from_name,
+                "from_status": "",
+                "to_status": "",
+                "stage_key": cleaned_stage,
+                "comment": (
+                    f"Delegated stage authority to {cleaned_to_name} ({cleaned_to_id})"
+                    + (f" until {record['expires_at']}" if record["expires_at"] else " (permanent reassignment)")
+                    + (f" · financial limit ${cleaned_max:,.0f}" if cleaned_max is not None else "")
+                    + (f" — {record['reason']}" if record["reason"] else "")
+                ),
+                "created_at": record["created_at"],
+            }
+        )
+    return record
+
+
+def revoke_delegation(auth_ctx: AuthorizationContext, delegation_id: str) -> Dict[str, Any]:
+    """Revoke a delegation; only the delegating user may revoke it."""
+    if not auth_ctx.is_authorized or auth_ctx.active_persona is None:
+        raise PermissionError("Authorized persona context is required to revoke a delegation.")
+    delegation = approval_store.load_delegation(str(delegation_id or "").strip())
+    if delegation is None:
+        raise ValueError("Delegation not found.")
+    actor = _actor_id(auth_ctx)
+    if str(delegation.get("from_user_id") or "") != actor:
+        raise PermissionError("Only the delegating user may revoke this delegation.")
+    if delegation_status(delegation) == DELEGATION_STATUS_REVOKED:
+        raise ValueError("Delegation has already been revoked.")
+    now = _now_utc()
+    delegation["revoked_at"] = now.strftime("%Y-%m-%dT%H:%M:%SZ")
+    delegation["revoked_by"] = actor
+    approval_store.save_delegation(delegation)
+    record_event(
+        category="workflow_delegation",
+        target=f"{delegation.get('domain')}:{delegation.get('stage_key')}",
+        status="warning",
+        duration_ms=0.0,
+        detail=(
+            f"revoke id={delegation.get('delegation_id')} from={actor}"
+            f" to={delegation.get('to_user_id')}"
+        ),
+    )
+    if str(delegation.get("scope_type") or "") == DELEGATION_SCOPE_REQUEST:
+        approval_store.append_event(
+            {
+                "request_id": str(delegation.get("scope_value") or ""),
+                "domain": str(delegation.get("domain") or ""),
+                "action": "delegate_revoke",
+                "actor_id": actor,
+                "actor_persona": auth_ctx.active_persona.key,
+                "actor_name": auth_ctx.identity.display_name,
+                "from_status": "",
+                "to_status": "",
+                "stage_key": str(delegation.get("stage_key") or ""),
+                "comment": (
+                    f"Revoked delegation to {delegation.get('to_user_name')}"
+                    f" ({delegation.get('to_user_id')})."
+                ),
+                "created_at": delegation["revoked_at"],
+            }
+        )
+    return delegation
+
+
+def list_my_delegations(auth_ctx: AuthorizationContext) -> Dict[str, List[Dict[str, Any]]]:
+    """All delegations granted by or to the acting user, with computed status."""
+    actor = _actor_id(auth_ctx)
+    by_me = approval_store.load_delegations(from_user_id=actor)
+    to_me = approval_store.load_delegations(to_user_id=actor)
+    for record in by_me + to_me:
+        record["status"] = delegation_status(record)
+    return {"by_me": by_me, "to_me": to_me}
+
+
+# ---------------------------------------------------------------------------
 # Action processing
 # ---------------------------------------------------------------------------
 
@@ -647,6 +1242,8 @@ def process_approval_action(
     actor_type: str = "human",
     delegate_to_id: str = "",
     delegate_to_name: str = "",
+    delegate_expires_at: str = "",
+    delegate_max_amount: Optional[float] = None,
 ) -> Dict[str, Any]:
     """Validate authority, comments, and transitions, then persist workflow state and audit.
 
@@ -709,6 +1306,15 @@ def process_approval_action(
     now_iso = _now_utc().strftime("%Y-%m-%dT%H:%M:%SZ")
     now_fmt = _fmt_ts(_now_utc())
 
+    # Audit trail: when the actor is a delegate, record the original approver
+    # (the delegator) alongside the acting delegate on every event.
+    via_delegation: Optional[Dict[str, Any]] = None
+    if action in ("approve", "reject", "request_changes"):
+        active_spec = _current_stage_spec(record)
+        via_delegation = effective_delegation(
+            auth_ctx, domain, str((active_spec or {}).get("key") or ""), record
+        )
+
     def _event(from_status: str, to_status: str, stage_key: str, note: str = "") -> Dict[str, Any]:
         return {
             "request_id": request_id,
@@ -722,6 +1328,8 @@ def process_approval_action(
             "stage_key": stage_key,
             "comment": cleaned_comment + (f" {note}" if note else ""),
             "created_at": now_iso,
+            "on_behalf_of_id": str((via_delegation or {}).get("from_user_id") or ""),
+            "on_behalf_of_name": str((via_delegation or {}).get("from_user_name") or ""),
         }
 
     def _save(new_status: str) -> None:
@@ -730,23 +1338,29 @@ def process_approval_action(
         approval_store.save_request(record)
 
     if action == "delegate":
-        cleaned_to_id = (delegate_to_id or "").strip()
-        if not cleaned_to_id or not (delegate_to_name or "").strip():
-            raise ValueError("Delegation requires both a delegate user ID and display name.")
-        stage_key = str((_current_stage_spec(record) or {}).get("key") or "")
-        delegates = record.setdefault("stage_delegates", {}).setdefault(stage_key, [])
-        if cleaned_to_id not in delegates:
-            delegates.append(cleaned_to_id)
-        approval_store.append_event(
-            _event(current_status, current_status, stage_key, note=f"Delegated to {delegate_to_name} ({cleaned_to_id}).")
+        delegation = create_delegation(
+            auth_ctx,
+            domain=domain,
+            stage_key=str((_current_stage_spec(record) or {}).get("key") or ""),
+            to_user_id=delegate_to_id,
+            to_user_name=delegate_to_name,
+            scope_type=DELEGATION_SCOPE_REQUEST,
+            scope_value=request_id,
+            max_amount=delegate_max_amount,
+            expires_at=(delegate_expires_at or "").strip() or None,
+            reason=cleaned_comment,
+            request_item=request_item,
+            page_path=page_path,
         )
-        approval_store.save_request(record)
         record_event(
-            category="workflow_approval",
+            category="workflow_delegation",
             target=f"{domain}:{request_id}",
             status="warning",
             duration_ms=0.0,
-            detail=f"action=delegate stage={stage_key} persona={persona_key} actor={actor}",
+            detail=(
+                f"action=delegate stage={delegation['stage_key']} persona={persona_key} actor={actor}"
+                f" to={delegation['to_user_id']} expires={delegation['expires_at'] or 'permanent'}"
+            ),
         )
         saved = approval_store.load_request(request_id) or record
         return _state_entry(saved)
@@ -818,21 +1432,39 @@ def process_approval_action(
         saved = approval_store.load_request(request_id) or record
         return _state_entry(saved)
 
-    # action == "approve": accumulate approver, advance stage, maybe finalize
+    # action == "approve": accumulate approver, advance stage, maybe finalize.
+    # Quorum counts distinct approval principals: a delegate signs on behalf of
+    # the delegator, so one person's authority can never be double-counted.
     spec = _current_stage_spec(record)
     if spec is None:
         raise ValueError("Request has no open approval stage.")
     stage_key = str(spec.get("key") or "")
     quorum = int(spec.get("quorum") or 1)
     approvals = record.setdefault("stage_approvals", {}).setdefault(stage_key, {"actor_ids": [], "actor_names": []})
+    approvals.setdefault("principal_ids", list(approvals["actor_ids"]))
+    principal = str((via_delegation or {}).get("from_user_id") or actor)
+    if principal != actor and principal in approvals["principal_ids"]:
+        raise ValueError(
+            "Delegated approval rejected: this stage authority has already exercised its signature on this stage."
+        )
     if actor not in approvals["actor_ids"]:
         approvals["actor_ids"].append(actor)
         approvals["actor_names"].append(actor_name)
+    if principal not in approvals["principal_ids"]:
+        approvals["principal_ids"].append(principal)
 
-    if len(approvals["actor_ids"]) < quorum:
+    if len(approvals["principal_ids"]) < quorum:
         approval_store.save_request(record)
         approval_store.append_event(
-            _event(current_status, STATUS_PENDING, stage_key, note=f"Stage approval {len(approvals['actor_ids'])}/{quorum} recorded.")
+            _event(
+                current_status,
+                STATUS_PENDING,
+                stage_key,
+                note=(
+                    f"Stage approval {len(approvals['principal_ids'])}/{quorum} recorded."
+                    + (f" On behalf of {via_delegation['from_user_name']}." if via_delegation else "")
+                ),
+            )
         )
         record_event(
             category="workflow_approval",
@@ -1389,8 +2021,12 @@ def _can_act_on_stage(auth_ctx: AuthorizationContext, state: Dict[str, Any]) -> 
     awaiting = set(state.get("awaiting_personas") or [])
     if persona_key in awaiting:
         return True
-    delegates = set((state.get("stage_delegates") or {}).get(_stage_key_of(state)) or [])
-    return _actor_id(auth_ctx) in delegates
+    stage_key = _stage_key_of(state)
+    if _actor_id(auth_ctx) in set((state.get("stage_delegates") or {}).get(stage_key) or []):
+        return True
+    return effective_delegation(
+        auth_ctx, str(state.get("domain") or ""), stage_key, state
+    ) is not None
 
 
 def _stage_key_of(state: Dict[str, Any]) -> str:
@@ -1404,15 +2040,21 @@ def _stage_key_of(state: Dict[str, Any]) -> str:
 def list_inbox_requests(
     auth_ctx: AuthorizationContext,
 ) -> Dict[str, List[Dict[str, Any]]]:
-    """Bucket every persisted request into review / submitted / decided collections.
+    """Bucket every persisted request into review / delegation / history collections.
 
-    Returns a dict with 'pending_my_review', 'my_submissions', and 'recent_decisions'
-    lists of (item, state) tuples, newest first.
+    Returns 'pending_my_review', 'delegated_to_me' (pending requests actionable
+    only via delegation), 'delegated_by_me' (delegation registry rows granted by
+    the user, annotated with status), 'my_submissions', 'approval_history'
+    (submitted by or acted on by the user), and 'recent_decisions' — lists of
+    (item, state) tuples except 'delegated_by_me', newest first.
     """
     actor = _actor_id(auth_ctx)
+    persona_key = auth_ctx.active_persona.key if auth_ctx.active_persona else ""
     pending_review: List[Tuple[Dict[str, Any], Dict[str, Any]]] = []
     my_submissions: List[Tuple[Dict[str, Any], Dict[str, Any]]] = []
     decided: List[Tuple[Dict[str, Any], Dict[str, Any]]] = []
+    delegated_to_me: List[Tuple[Dict[str, Any], Dict[str, Any]]] = []
+    history: List[Tuple[Dict[str, Any], Dict[str, Any]]] = []
 
     for item in load_store_items():
         record = approval_store.load_request(str(item.get("id")))
@@ -1421,17 +2063,47 @@ def list_inbox_requests(
         state = _state_entry(record)
         submitted_by = str(state.get("submitted_by_id") or "")
         status = str(state.get("status"))
+        via = None
+        if status == STATUS_PENDING:
+            via = effective_delegation(
+                auth_ctx,
+                str(record.get("domain") or ""),
+                str((_current_stage_spec(record) or {}).get("key") or ""),
+                record,
+            )
+            if via is not None:
+                state["via_delegation"] = via
         if status in (STATUS_PENDING, STATUS_CHANGES_REQUESTED) and submitted_by == actor:
             my_submissions.append((item, state))
         if _can_act_on_stage(auth_ctx, state):
             pending_review.append((item, state))
+        if (
+            via is not None
+            and status == STATUS_PENDING
+            and persona_key not in set(state.get("awaiting_personas") or [])
+        ):
+            delegated_to_me.append((item, state))
+        if submitted_by == actor or any(
+            str(e.get("actor_id") or "") == actor for e in (state.get("history") or [])
+        ):
+            history.append((item, state))
         if status in (STATUS_APPROVED, STATUS_REJECTED, STATUS_WITHDRAWN, STATUS_EXPIRED):
             decided.append((item, state))
+
+    try:
+        delegated_by_me: List[Dict[str, Any]] = approval_store.load_delegations(from_user_id=actor)
+    except Exception:
+        delegated_by_me = []
+    for delegation in delegated_by_me:
+        delegation["status"] = delegation_status(delegation)
 
     return {
         "pending_my_review": pending_review,
         "my_submissions": my_submissions,
         "recent_decisions": decided,
+        "delegated_to_me": delegated_to_me,
+        "delegated_by_me": delegated_by_me,
+        "approval_history": history,
     }
 
 
@@ -1677,13 +2349,38 @@ def _render_approval_card(
                     "Delegate user ID",
                     key=f"approval_del_id_{domain}_{req_id}",
                 )
+                d1, d2 = st.columns(2)
+                with d1:
+                    d_days = st.number_input(
+                        "Expires in (days, 0 = permanent reassignment)",
+                        min_value=0,
+                        max_value=365,
+                        value=0,
+                        step=1,
+                        key=f"approval_del_days_{domain}_{req_id}",
+                    )
+                with d2:
+                    d_limit = st.number_input(
+                        "Financial limit ($, 0 = unlimited)",
+                        min_value=0.0,
+                        max_value=5000000.0,
+                        value=0.0,
+                        step=500.0,
+                        key=f"approval_del_limit_{domain}_{req_id}",
+                    )
                 if st.button(
                     "Confirm Delegation",
                     key=f"approval_btn_delegate_{domain}_{req_id}",
                     type="secondary",
                     width="stretch",
                 ):
-                    _run("delegate", delegate_to_id=d_id, delegate_to_name=d_name)
+                    _run(
+                        "delegate",
+                        delegate_to_id=d_id,
+                        delegate_to_name=d_name,
+                        delegate_expires_at=delegation_expiry_from_days(d_days) or "",
+                        delegate_max_amount=(float(d_limit) if float(d_limit) > 0 else None),
+                    )
 
         _render_decision_timeline(state)
 

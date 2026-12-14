@@ -1,6 +1,7 @@
 -- Approval workflow governance schema (run once by a workspace/UC admin).
 -- The application itself never executes DDL: it only runs parameterized
--- INSERT/MERGE against these two tables (see utils/approval_store.py).
+-- INSERT/MERGE against these tables (see utils/approval_store.py).
+-- The idempotent ALTER statements at the bottom upgrade existing deployments.
 
 CREATE SCHEMA IF NOT EXISTS workspace.approvals
   COMMENT 'Approval workflow shared state and audit log';
@@ -40,15 +41,50 @@ CREATE TABLE IF NOT EXISTS workspace.approvals.approval_events (
   stage_key     STRING NOT NULL,
   comment       STRING NOT NULL,
   created_at    STRING NOT NULL,
+  on_behalf_of_id   STRING,                   -- original approver when acting via delegation
+  on_behalf_of_name STRING,
   CONSTRAINT approval_events_pk PRIMARY KEY (event_id)
 )
 USING DELTA
 COMMENT 'Immutable approval audit trail';
 
+-- Stage-authority delegation registry (upserted via MERGE; revocation only
+-- updates revoked_at/revoked_by). expires_at NULL/'' = permanent reassignment,
+-- max_amount NULL = unlimited.
+
+CREATE TABLE IF NOT EXISTS workspace.approvals.approval_delegations (
+  delegation_id  STRING NOT NULL,
+  from_user_id   STRING NOT NULL,
+  from_user_name STRING NOT NULL,
+  to_user_id     STRING NOT NULL,
+  to_user_name   STRING NOT NULL,
+  domain         STRING NOT NULL,              -- concrete approval domain only
+  stage_key      STRING NOT NULL,
+  scope_type     STRING NOT NULL,              -- all|market|property|request
+  scope_value    STRING NOT NULL,              -- '' for scope 'all'
+  max_amount     DOUBLE,                        -- NULL = unlimited
+  created_at     STRING NOT NULL,
+  expires_at     STRING,                        -- NULL/'' = permanent reassignment
+  revoked_at     STRING,                        -- ''/NULL while active
+  revoked_by     STRING,
+  reason         STRING,
+  CONSTRAINT approval_delegations_pk PRIMARY KEY (delegation_id)
+)
+USING DELTA
+COMMENT 'Stage approval authority delegations (time-bound, scope- and amount-limited)';
+
+-- One-time upgrade path for deployments created before delegations existed.
+-- Databricks does not support ADD COLUMN IF NOT EXISTS; check the existing
+-- columns first and skip these two statements if they are already present.
+-- (This workspace was upgraded on 2026-12-14.)
+ALTER TABLE workspace.approvals.approval_events ADD COLUMN on_behalf_of_id STRING;
+ALTER TABLE workspace.approvals.approval_events ADD COLUMN on_behalf_of_name STRING;
+
 -- Recommended grants: app service principal needs read/write on the schema.
 -- GRANT USE SCHEMA ON SCHEMA workspace.approvals TO `app-service-principal`;
 -- GRANT SELECT, MODIFY ON TABLE workspace.approvals.approval_requests TO `app-service-principal`;
 -- GRANT INSERT, SELECT ON TABLE workspace.approvals.approval_events TO `app-service-principal`;
+-- GRANT SELECT, MODIFY ON TABLE workspace.approvals.approval_delegations TO `app-service-principal`;
 
 -- Retention: keep the full audit history; requests are small and can be
 -- time-traveled via Delta history if ever needed.

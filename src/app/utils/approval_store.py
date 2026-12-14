@@ -30,12 +30,16 @@ REQUESTS_TABLE = resolve_table_name(
 EVENTS_TABLE = resolve_table_name(
     "APPROVAL_EVENTS_TABLE", "workspace.approvals.approval_events"
 )
-APPROVAL_TABLES = (REQUESTS_TABLE, EVENTS_TABLE)
+DELEGATIONS_TABLE = resolve_table_name(
+    "APPROVAL_DELEGATIONS_TABLE", "workspace.approvals.approval_delegations"
+)
+APPROVAL_TABLES = (REQUESTS_TABLE, EVENTS_TABLE, DELEGATIONS_TABLE)
 
 _BACKEND_MODE: Optional[str] = None
 
 _MEM_REQUESTS: Dict[str, Dict[str, Any]] = {}
 _MEM_EVENTS: List[Dict[str, Any]] = []
+_MEM_DELEGATIONS: Dict[str, Dict[str, Any]] = {}
 
 _JSON_FIELDS = ("stage_approvals", "stage_delegates", "payload", "routing")
 
@@ -93,6 +97,7 @@ def reset_backend_cache() -> None:
     _BACKEND_MODE = None
     _MEM_REQUESTS.clear()
     _MEM_EVENTS.clear()
+    _MEM_DELEGATIONS.clear()
 
 
 # ---------------------------------------------------------------------------
@@ -203,8 +208,9 @@ def save_request(record: Dict[str, Any]) -> None:
 _INSERT_EVENT_SQL = f"""
 INSERT INTO {EVENTS_TABLE}
   (event_id, request_id, domain, action, actor_id, actor_persona, actor_name,
-   from_status, to_status, stage_key, comment, created_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+   from_status, to_status, stage_key, comment, created_at,
+   on_behalf_of_id, on_behalf_of_name)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 """.strip()
 
 
@@ -215,6 +221,8 @@ def append_event(event: Dict[str, Any]) -> None:
         raise ValueError("Audit event must carry a non-empty 'request_id'.")
     snapshot = dict(event)
     snapshot.setdefault("event_id", f"evt_{request_id}_{_now_iso().replace(':', '')}")
+    snapshot.setdefault("on_behalf_of_id", "")
+    snapshot.setdefault("on_behalf_of_name", "")
 
     if get_backend() == "memory":
         _MEM_EVENTS.append(snapshot)
@@ -235,6 +243,8 @@ def append_event(event: Dict[str, Any]) -> None:
             str(snapshot.get("stage_key") or ""),
             str(snapshot.get("comment") or "")[:500],
             str(snapshot.get("created_at") or _now_iso()),
+            str(snapshot.get("on_behalf_of_id") or ""),
+            str(snapshot.get("on_behalf_of_name") or ""),
         ],
         allowed_tables=(EVENTS_TABLE,),
     )
@@ -316,6 +326,128 @@ def load_events(request_id: Optional[str] = None) -> List[Dict[str, Any]]:
     if request_id:
         events = [e for e in events if str(e.get("request_id")) == str(request_id)]
     return events
+
+
+# ---------------------------------------------------------------------------
+# Delegation registry (stage authority delegations)
+# ---------------------------------------------------------------------------
+
+DELEGATION_FIELDS = (
+    "delegation_id", "from_user_id", "from_user_name", "to_user_id", "to_user_name",
+    "domain", "stage_key", "scope_type", "scope_value", "max_amount",
+    "created_at", "expires_at", "revoked_at", "revoked_by", "reason",
+)
+
+_MERGE_DELEGATION_SQL = f"""
+MERGE INTO {DELEGATIONS_TABLE} AS t
+USING (SELECT ? AS did) AS s
+ON t.delegation_id = s.did
+WHEN MATCHED THEN UPDATE SET
+  revoked_at = ?,
+  revoked_by = ?
+WHEN NOT MATCHED THEN INSERT
+  (delegation_id, from_user_id, from_user_name, to_user_id, to_user_name, domain,
+   stage_key, scope_type, scope_value, max_amount, created_at, expires_at,
+   revoked_at, revoked_by, reason)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+""".strip()
+
+
+def _encode_delegation(record: Dict[str, Any]) -> Dict[str, Any]:
+    """Normalize a delegation record into typed, storage-safe scalar fields."""
+    out: Dict[str, Any] = {}
+    for field in DELEGATION_FIELDS:
+        value = record.get(field)
+        if field == "max_amount":
+            out[field] = None if value in (None, "") else float(value)
+        else:
+            out[field] = "" if value is None else str(value)
+    return out
+
+
+def save_delegation(record: Dict[str, Any]) -> None:
+    """Upsert one delegation registry row (Databricks) or dict entry (memory).
+
+    Delegations are immutable apart from revocation, so the MERGE only updates
+    the revoked_at / revoked_by columns on match.
+    """
+    delegation_id = str(record.get("delegation_id") or "").strip()
+    if not delegation_id:
+        raise ValueError("Delegation record must carry a non-empty 'delegation_id'.")
+    encoded = _encode_delegation(record)
+    if get_backend() == "memory":
+        _MEM_DELEGATIONS[delegation_id] = dict(encoded)
+        return
+    run_mutation(
+        _MERGE_DELEGATION_SQL,
+        [
+            delegation_id,
+            encoded.get("revoked_at") or "",
+            encoded.get("revoked_by") or "",
+            delegation_id,
+            encoded.get("from_user_id") or "",
+            encoded.get("from_user_name") or "",
+            encoded.get("to_user_id") or "",
+            encoded.get("to_user_name") or "",
+            encoded.get("domain") or "",
+            encoded.get("stage_key") or "",
+            encoded.get("scope_type") or "",
+            encoded.get("scope_value") or "",
+            encoded.get("max_amount"),
+            encoded.get("created_at") or _now_iso(),
+            encoded.get("expires_at") or "",
+            encoded.get("revoked_at") or "",
+            encoded.get("revoked_by") or "",
+            encoded.get("reason") or "",
+        ],
+        allowed_tables=(DELEGATIONS_TABLE,),
+    )
+
+
+def load_delegation(delegation_id: str) -> Optional[Dict[str, Any]]:
+    """Load a single delegation registry row, or None when absent."""
+    cleaned = str(delegation_id or "").strip()
+    if not cleaned:
+        return None
+    if get_backend() == "memory":
+        found = _MEM_DELEGATIONS.get(cleaned)
+        return dict(found) if found is not None else None
+    df = run_query(
+        f"SELECT * FROM {DELEGATIONS_TABLE} WHERE delegation_id = ?",
+        parameters=[cleaned],
+    )
+    if df.empty:
+        return None
+    return _encode_delegation(dict(df.iloc[0]))
+
+
+def load_delegations(
+    from_user_id: Optional[str] = None,
+    to_user_id: Optional[str] = None,
+) -> List[Dict[str, Any]]:
+    """Load delegation registry rows, newest first, optionally filtered by user."""
+    if get_backend() == "memory":
+        records = [dict(r) for r in _MEM_DELEGATIONS.values()]
+        if from_user_id:
+            records = [r for r in records if str(r.get("from_user_id") or "") == str(from_user_id)]
+        if to_user_id:
+            records = [r for r in records if str(r.get("to_user_id") or "") == str(to_user_id)]
+    else:
+        clauses, params = [], []
+        if from_user_id:
+            clauses.append("from_user_id = ?")
+            params.append(str(from_user_id))
+        if to_user_id:
+            clauses.append("to_user_id = ?")
+            params.append(str(to_user_id))
+        where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
+        df = run_query(
+            f"SELECT * FROM {DELEGATIONS_TABLE}{where} ORDER BY created_at DESC",
+            parameters=params or None,
+        )
+        records = [dict(row) for _, row in df.iterrows()]
+    records.sort(key=lambda r: str(r.get("created_at") or ""), reverse=True)
+    return records
 
 
 def delete_request(request_id: str) -> bool:
