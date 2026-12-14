@@ -21,6 +21,22 @@ Databricks | Unity Catalog | Delta Lake | PySpark | SQL | Streamlit | GitHub | P
 
 See [Solution Architecture](docs/architecture/solution_architecture.md). 
 
+## Data pipeline
+
+The medallion layers behind the app are built by five notebooks in
+`notebooks/pipeline/` (run in order):
+
+1. `01_Generate_Source_Data` — generates the synthetic property-management
+   dataset (7 tables: 3 dimensions, 4 facts) and writes them as CSVs to a
+   Unity Catalog volume.
+2. `02_Bronze_Ingestion` — loads the CSVs into `workspace.bronze` Delta
+   tables with row-count validation.
+3. `03_Silver_Transformation` — cleaning, typing, deduplication, and
+   referential-integrity joins into `workspace.silver`.
+4. `04_Gold_Transformation` — builds the `workspace.gold` tables the app
+   reads (property monthly, market monthly, KPI aggregates).
+5. `05_Data_Quality_Monitoring` — quality checks over the gold layer.
+
 ## Approval workflow (v2 redesign)
 
 Domain-scoped governance approvals (CapEx, Extraordinary Maintenance, Corrective
