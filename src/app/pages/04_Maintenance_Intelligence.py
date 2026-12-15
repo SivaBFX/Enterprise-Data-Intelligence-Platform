@@ -49,6 +49,7 @@ def main() -> None:
         user_role=auth_ctx.active_persona.full_title if auth_ctx.active_persona else None,
         user_initials=auth_ctx.identity.initials,
         allowed_pages=auth_ctx.allowed_pages,
+        auth_ctx=auth_ctx,
     )
 
     try:

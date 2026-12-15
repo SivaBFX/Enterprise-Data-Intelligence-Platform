@@ -270,6 +270,7 @@ def main() -> None:
         user_role=(active_persona.full_title if active_persona else "Access Restricted"),
         user_initials=auth_ctx.identity.initials,
         allowed_pages=auth_ctx.allowed_pages,
+        auth_ctx=auth_ctx,
     )
 
     if not auth_ctx.is_authorized or active_persona is None:

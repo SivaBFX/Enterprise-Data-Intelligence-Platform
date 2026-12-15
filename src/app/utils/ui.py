@@ -117,6 +117,7 @@ SIDEBAR_NAV_GROUPS = [
         "label": "Governance",
         "items": [
             ("Approval Inbox", "pages/09_Approval_Inbox.py", ":material/approval:"),
+            ("Notifications", "pages/11_Notifications.py", ":material/notifications:"),
         ],
     },
     {
@@ -129,6 +130,9 @@ SIDEBAR_NAV_GROUPS = [
 ]
 
 ALL_SAAS_PAGES = [item for group in SIDEBAR_NAV_GROUPS for item in group["items"]]
+
+# In-app notification inbox page (top-bar bell + Governance sidebar entry).
+NOTIFICATIONS_PAGE = "pages/11_Notifications.py"
 
 TOP_NAV_ITEMS = [
     ("Executive Overview", "app.py", ":material/dashboard:"),
@@ -266,6 +270,7 @@ def render_top_navigation(
     user_initials: str = "SM",
     user_display: Optional[str] = None,
     active_role_label: Optional[str] = None,
+    notifications_unread: Optional[int] = None,
 ) -> None:
     """Render the product workspace bar with page path, refresh, and user context."""
     crumbs = breadcrumbs or ["Residential Property Intelligence", current_page]
@@ -293,7 +298,7 @@ def render_top_navigation(
                 '</div>'
             )
         with right_col:
-            status_col, user_col = st.columns([2.8, 0.7])
+            status_col, bell_col, user_col = st.columns([2.8, 0.5, 0.7])
             with status_col:
                 safe_key = "".join(ch if ch.isalnum() else "_" for ch in current_page)
                 sync_label = f"● {status_text}  ↻" if status_text else "● Live Sync  ↻"
@@ -301,6 +306,20 @@ def render_top_navigation(
                     if hasattr(st, "cache_data") and hasattr(st.cache_data, "clear"):
                         st.cache_data.clear()
                     st.rerun()
+            with bell_col:
+                # Notification bell: always links to the inbox; carries the
+                # unread count as its label when the badge count is positive.
+                if _page_exists(NOTIFICATIONS_PAGE):
+                    badge_label = (
+                        str(int(notifications_unread))
+                        if notifications_unread is not None and int(notifications_unread) > 0
+                        else None
+                    )
+                    st.page_link(
+                        NOTIFICATIONS_PAGE,
+                        label=badge_label,
+                        icon=":material/notifications:",
+                    )
             with user_col:
                 tooltip_parts = [p for p in (user_display, active_role_label) if p]
                 tooltip_attr = (
@@ -391,15 +410,27 @@ def render_header(
     user_role: Optional[str] = None,
     user_initials: Optional[str] = None,
     allowed_pages: Optional[Collection[str]] = None,
+    auth_ctx: Optional[Any] = None,
 ) -> None:
     """Render the enterprise SaaS shell: light sidebar + top navigation."""
     render_sidebar(active_page=active_page, allowed_pages=allowed_pages)
+    unread: Optional[int] = None
+    if auth_ctx is not None and _page_exists(NOTIFICATIONS_PAGE):
+        # Lazy import keeps ui.py free of notification-store import cycles;
+        # the badge is fail-open — store problems never break the page shell.
+        try:
+            from utils.notifications import unread_count_cached
+
+            unread = unread_count_cached(auth_ctx)
+        except Exception:
+            unread = None
     render_top_navigation(
         breadcrumbs=["Residential Property Intelligence", active_page],
         current_page=active_page,
         user_initials=user_initials or "SM",
         user_display=user_name,
         active_role_label=user_role,
+        notifications_unread=unread,
     )
     # Floating Assistant (bottom-right pill + chat drawer) on every screen.
     # Imported here (not module level) to keep ui.py free of import cycles.

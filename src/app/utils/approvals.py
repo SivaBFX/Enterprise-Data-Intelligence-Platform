@@ -828,6 +828,109 @@ def delegation_expiry_from_days(days: object) -> Optional[str]:
     return (_now_utc() + timedelta(days=cleaned)).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def notify_expiring_delegations(
+    lead_days: int = 3,
+    now: Optional[datetime] = None,
+) -> Dict[str, Any]:
+    """Daily sweep: remind both parties of delegations expiring soon.
+
+    Publishes an in-app ``delegation_expiring`` notification to the delegate
+    and the delegator for every delegation whose expiry falls within the next
+    ``lead_days`` days. Idempotent per UTC day — the dedupe key embeds the
+    date, so reruns within the same day stay silent — and per-delegation
+    failures never raise into the sweep. Returns a summary for job logging.
+    """
+    reference = now or _now_utc()
+    try:
+        lead = max(0, int(lead_days))
+    except (TypeError, ValueError):
+        lead = 3
+    summary: Dict[str, Any] = {
+        "lead_days": lead,
+        "considered": 0,
+        "notified": 0,
+        "already_notified": 0,
+        "skipped": 0,
+        "failures": 0,
+    }
+    try:
+        delegations = approval_store.load_delegations()
+    except Exception:
+        summary["failures"] += 1
+        record_event(
+            category="workflow_delegation",
+            target="",
+            status="warning",
+            duration_ms=0.0,
+            detail="expiry_sweep_failed reason=store_unavailable",
+        )
+        return summary
+
+    day_token = reference.strftime("%Y-%m-%d")
+    window_seconds = float(lead) * 86400.0
+    for delegation in delegations:
+        summary["considered"] += 1
+        try:
+            if delegation_status(delegation) != DELEGATION_STATUS_ACTIVE:
+                summary["skipped"] += 1
+                continue
+            expires_at = str(delegation.get("expires_at") or "").strip()
+            if not expires_at:
+                # Permanent reassignments never expire.
+                summary["skipped"] += 1
+                continue
+            expiry = _parse_iso(expires_at)
+            if expiry is None:
+                summary["skipped"] += 1
+                continue
+            remaining = (expiry - reference).total_seconds()
+            if remaining < 0 or remaining > window_seconds:
+                summary["skipped"] += 1
+                continue
+            days_left = int(remaining // 86400)
+            to_user = str(delegation.get("to_user_id") or "").strip()
+            from_user = str(delegation.get("from_user_id") or "").strip()
+            for recipient_id in (to_user, from_user):
+                if not recipient_id:
+                    continue
+                dedupe_key = (
+                    f"delegation_expiring|{delegation.get('delegation_id')}"
+                    f"|{recipient_id}|{day_token}"
+                )
+                # Skip republishing when today's reminder already exists, so
+                # the 'notified' count is exact across same-day reruns.
+                if notifications.notification_exists(dedupe_key):
+                    summary["already_notified"] += 1
+                    continue
+                published = notifications.queue_delegation_expiring(
+                    recipient_id=recipient_id,
+                    to_user_name=str(delegation.get("to_user_name") or ""),
+                    from_user_name=str(delegation.get("from_user_name") or ""),
+                    domain=str(delegation.get("domain") or ""),
+                    stage_key=str(delegation.get("stage_key") or ""),
+                    expires_at=expires_at,
+                    days_left=days_left,
+                    dedupe_key=dedupe_key,
+                )
+                if published is not None:
+                    summary["notified"] += 1
+        except Exception:
+            summary["failures"] += 1
+    if summary["notified"] or summary["failures"]:
+        record_event(
+            category="workflow_delegation",
+            target="",
+            status="warning",
+            duration_ms=0.0,
+            detail=(
+                f"expiry_sweep lead_days={lead} considered={summary['considered']}"
+                f" notified={summary['notified']} already_notified={summary['already_notified']}"
+                f" skipped={summary['skipped']} failures={summary['failures']}"
+            ),
+        )
+    return summary
+
+
 def _delegation_payload(request_item: Dict[str, Any]) -> Dict[str, Any]:
     """Scope fields may live in a nested payload (store records) or top level (display items)."""
     payload = request_item.get("payload")
@@ -1193,6 +1296,7 @@ def create_delegation(
         request_id=(
             str(request_item.get("id") or "") if request_item is not None else ""
         ),
+        dedupe_key=f"delegation_granted|{delegation_id}",
     )
     return record
 
@@ -1254,6 +1358,7 @@ def revoke_delegation(auth_ctx: AuthorizationContext, delegation_id: str) -> Dic
             if str(delegation.get("scope_type") or "") == DELEGATION_SCOPE_REQUEST
             else ""
         ),
+        dedupe_key=f"delegation_revoked|{delegation_id}",
     )
     return delegation
 
@@ -1435,6 +1540,8 @@ def process_approval_action(
             duration_ms=0.0,
             detail=f"action=resubmit persona={persona_key} actor={actor}",
         )
+        # Fail-open: tell the first-stage reviewers the request re-entered review.
+        notifications.queue_stage_entered_notice(record, request_id, domain)
         saved = approval_store.load_request(request_id) or record
         return _state_entry(saved)
 
@@ -1465,6 +1572,7 @@ def process_approval_action(
             on_behalf_of_name=str((via_delegation or {}).get("from_user_name") or ""),
             request_id=request_id,
             domain=domain,
+            dedupe_key=f"decision_recorded|{request_id}|{now_iso}",
         )
         saved = approval_store.load_request(request_id) or record
         return _state_entry(saved)
@@ -1489,6 +1597,7 @@ def process_approval_action(
             on_behalf_of_name=str((via_delegation or {}).get("from_user_name") or ""),
             request_id=request_id,
             domain=domain,
+            dedupe_key=f"decision_recorded|{request_id}|{now_iso}",
         )
         saved = approval_store.load_request(request_id) or record
         return _state_entry(saved)
@@ -1560,6 +1669,7 @@ def process_approval_action(
             on_behalf_of_name=str((via_delegation or {}).get("from_user_name") or ""),
             request_id=request_id,
             domain=domain,
+            dedupe_key=f"decision_recorded|{request_id}|{now_iso}",
         )
     else:
         _save(STATUS_PENDING)
@@ -1573,6 +1683,8 @@ def process_approval_action(
             duration_ms=0.0,
             detail=f"action=approve stage_advanced persona={persona_key} actor={actor}",
         )
+        # Fail-open: tell the next stage's reviewer personas the request arrived.
+        notifications.queue_stage_entered_notice(record, request_id, domain)
     saved = approval_store.load_request(request_id) or record
     return _state_entry(saved)
 
@@ -1710,6 +1822,8 @@ def create_submitted_request(
         duration_ms=0.0,
         detail=f"persona={persona_key} actor={actor} amount={float(amount):.0f}",
     )
+    # Fail-open: notify the first stage's reviewer personas of the new request.
+    notifications.queue_stage_entered_notice(record, req_id, domain)
     return item
 
 

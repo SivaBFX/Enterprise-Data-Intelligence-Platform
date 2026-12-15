@@ -95,6 +95,44 @@ CREATE TABLE IF NOT EXISTS workspace.approvals.approval_notifications_outbox (
 USING DELTA
 COMMENT 'Approval workflow email notification outbox (durable queue drained by a scheduled job)';
 
+-- In-app notification inbox (primary, Databricks-native channel): the app
+-- publishes rows here (see utils/notifications.py) and each user reads them
+-- in their notification inbox. Rows are addressed to one user
+-- (recipient_id) or to every holder of a persona (recipient_persona).
+CREATE TABLE IF NOT EXISTS workspace.approvals.approval_notifications (
+  notification_id   STRING NOT NULL,
+  category          STRING NOT NULL,              -- stage_entered|decision_recorded|delegation_granted|delegation_revoked|decision_queue_proposal|decision_queue_resolution
+  recipient_id      STRING,                       -- exact workspace user id (submitter or delegate)
+  recipient_persona STRING,                       -- persona key: visible to every holder of the persona
+  title             STRING NOT NULL,
+  body             STRING NOT NULL,
+  request_id        STRING,
+  domain            STRING,
+  link_path         STRING,                       -- in-app page to open from the notification
+  dedupe_key        STRING NOT NULL,              -- idempotency key; insert MERGEs on this column
+  email_status      STRING,                       -- ''/pending/sent/failed (optional email dispatch)
+  attempts          INT,
+  last_error        STRING,
+  sent_at           STRING,
+  created_at        STRING NOT NULL,
+  CONSTRAINT approval_notifications_pk PRIMARY KEY (notification_id),
+  CONSTRAINT approval_notifications_dedupe UNIQUE (dedupe_key)
+)
+USING DELTA
+COMMENT 'In-app approval workflow notifications (persona- or user-addressed, deduped on dedupe_key)';
+
+-- Per-user read receipts: persona-addressed notifications are read
+-- individually by each recipient, so read state is a separate (user, row)
+-- pair rather than a column on the notification row.
+CREATE TABLE IF NOT EXISTS workspace.approvals.approval_notification_reads (
+  user_id         STRING NOT NULL,
+  notification_id STRING NOT NULL,
+  read_at         STRING NOT NULL,
+  CONSTRAINT approval_notification_reads_pk PRIMARY KEY (user_id, notification_id)
+)
+USING DELTA
+COMMENT 'Per-user read receipts for in-app notifications';
+
 -- One-time upgrade path for deployments created before delegations existed.
 -- Databricks does not support ADD COLUMN IF NOT EXISTS; check the existing
 -- columns first and skip these two statements if they are already present.
@@ -108,6 +146,8 @@ ALTER TABLE workspace.approvals.approval_events ADD COLUMN on_behalf_of_name STR
 -- GRANT INSERT, SELECT ON TABLE workspace.approvals.approval_events TO `app-service-principal`;
 -- GRANT SELECT, MODIFY ON TABLE workspace.approvals.approval_delegations TO `app-service-principal`;
 -- GRANT SELECT, MODIFY ON TABLE workspace.approvals.approval_notifications_outbox TO `app-service-principal`;
+-- GRANT SELECT, MODIFY ON TABLE workspace.approvals.approval_notifications TO `app-service-principal`;
+-- GRANT SELECT, MODIFY ON TABLE workspace.approvals.approval_notification_reads TO `app-service-principal`;
 
 -- Retention: keep the full audit history; requests are small and can be
 -- time-traveled via Delta history if ever needed.

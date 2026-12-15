@@ -2274,11 +2274,13 @@ def _ensure_decision_request(
             detail=f"seed error={type(exc).__name__}",
         )
     else:
-        # Fail-open: email the persona's configured recipients once per newly
-        # opened proposal (re-renders of the same pending proposal stay silent;
-        # an Undo reset re-opens it and notifies again).
+        # Fail-open: notify the persona once per newly opened proposal
+        # (re-renders of the same pending proposal stay silent; an Undo
+        # reset re-opens it and notifies again).
         if existing is None or reset:
-            notifications.queue_decision_queue_proposal(persona.key, item)
+            notifications.queue_decision_queue_proposal(
+                persona.key, item, reopen=bool(reset)
+            )
     return "pending"
 
 
@@ -2389,7 +2391,7 @@ def _log_decision_action(
         duration_ms=0.0,
         detail=f"action={action} role={role}",
     )
-    # Fail-open: email the persona's configured recipients of the outcome.
+    # Fail-open: notify the persona of the outcome.
     notifications.queue_decision_queue_resolution(
         persona.key,
         item,

@@ -43,6 +43,7 @@ def main() -> None:
         ),
         user_initials=auth_ctx.identity.initials,
         allowed_pages=auth_ctx.allowed_pages,
+        auth_ctx=auth_ctx,
     )
 
     # Full-bleed layout: reclaim Streamlit content padding so the embedded

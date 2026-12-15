@@ -497,6 +497,125 @@ class DelegationTestCase(unittest.TestCase):
         self.assertIn(created["id"], [i.get("id") for i, _ in m_buckets["my_submissions"]])
         self.assertIn(created["id"], [i.get("id") for i, _ in m_buckets["approval_history"]])
 
+    # -- delegation expiry sweep (phase 3) ---------------------------------
+
+    def _save_sweep_delegation(
+        self,
+        delegation_id: str,
+        from_user: str = "u-senior",
+        to_user: str = "u-junior",
+        expires_at: str = "",
+        revoked_at: str = "",
+    ) -> None:
+        """Save a raw delegation record for the daily expiry sweep."""
+        approval_store.save_delegation(
+            {
+                "delegation_id": delegation_id,
+                "from_user_id": from_user,
+                "from_user_name": "Senior Reviewer",
+                "to_user_id": to_user,
+                "to_user_name": "Junior Reviewer",
+                "domain": approvals.DOMAIN_MAINTENANCE,
+                "stage_key": "ops_review",
+                "scope_type": "all",
+                "scope_value": "",
+                "max_amount": None,
+                "created_at": "2026-12-01T00:00:00Z",
+                "expires_at": expires_at,
+                "revoked_at": revoked_at,
+                "revoked_by": "",
+                "reason": "",
+            }
+        )
+
+    def test_expiry_sweep_notifies_both_parties_once_per_day(self):
+        import utils.notifications as notifications
+        from datetime import datetime, timedelta, timezone
+
+        notifications.reset_outbox()
+        reference = datetime(2026, 12, 15, 9, 0, tzinfo=timezone.utc)
+        expiring = (reference + timedelta(days=2)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        self._save_sweep_delegation("dlg_sweep_1", expires_at=expiring)
+
+        def sweep_rows():
+            return [
+                r for r in notifications._MEM_NOTIFICATIONS.values()
+                if r["category"] == "delegation_expiring"
+            ]
+
+        first = approvals.notify_expiring_delegations(lead_days=3, now=reference)
+        self.assertEqual(first["considered"], 1)
+        self.assertEqual(first["notified"], 2)  # delegate + delegator
+        rows = sweep_rows()
+        self.assertEqual(len(rows), 2)
+        self.assertEqual({r["recipient_id"] for r in rows}, {"u-senior", "u-junior"})
+        self.assertTrue(all(r["link_path"] for r in rows))
+        self.assertTrue(all("2026-12-15" in r["dedupe_key"] for r in rows))
+        self.assertTrue(all("expires" in r["title"].lower() for r in rows))
+
+        # Rerun on the same UTC day stays silent (day-scoped dedupe keys).
+        second = approvals.notify_expiring_delegations(
+            lead_days=3, now=reference + timedelta(hours=1)
+        )
+        self.assertEqual(second["notified"], 0)
+        self.assertEqual(second["already_notified"], 2)
+        self.assertEqual(len(sweep_rows()), 2)
+
+        # The next UTC day re-reminds both parties (fresh dedupe keys).
+        third = approvals.notify_expiring_delegations(
+            lead_days=3, now=reference + timedelta(days=1)
+        )
+        self.assertEqual(third["notified"], 2)
+        self.assertEqual(len(sweep_rows()), 4)
+
+    def test_expiry_sweep_skips_non_expiring_delegations(self):
+        import utils.notifications as notifications
+        from datetime import datetime, timedelta, timezone
+
+        notifications.reset_outbox()
+        reference = datetime(2026, 12, 15, 9, 0, tzinfo=timezone.utc)
+        soon = (reference + timedelta(days=2)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        past = (reference - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        far = (reference + timedelta(days=30)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        self._save_sweep_delegation("dlg_perm", expires_at="")
+        self._save_sweep_delegation(
+            "dlg_revoked", expires_at=soon, revoked_at="2026-12-14T00:00:00Z"
+        )
+        self._save_sweep_delegation("dlg_expired", expires_at=past)
+        self._save_sweep_delegation("dlg_far", expires_at=far)
+
+        summary = approvals.notify_expiring_delegations(lead_days=3, now=reference)
+        self.assertEqual(summary["considered"], 4)
+        self.assertEqual(summary["skipped"], 4)
+        self.assertEqual(summary["notified"], 0)
+        self.assertEqual(
+            [
+                r for r in notifications._MEM_NOTIFICATIONS.values()
+                if r["category"] == "delegation_expiring"
+            ],
+            [],
+        )
+
+    def test_expiry_sweep_swallows_publish_failures(self):
+        from unittest import mock
+
+        import utils.notifications as notifications
+        from datetime import datetime, timedelta, timezone
+
+        notifications.reset_outbox()
+        reference = datetime(2026, 12, 15, 9, 0, tzinfo=timezone.utc)
+        expiring = (reference + timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        self._save_sweep_delegation("dlg_boom", expires_at=expiring)
+        with mock.patch.object(
+            notifications,
+            "queue_delegation_expiring",
+            side_effect=ValueError("queue exploded"),
+        ):
+            summary = approvals.notify_expiring_delegations(lead_days=3, now=reference)
+        self.assertEqual(summary["considered"], 1)
+        self.assertEqual(summary["failures"], 1)
+        self.assertEqual(summary["notified"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()
