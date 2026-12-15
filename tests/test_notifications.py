@@ -606,5 +606,66 @@ class NotificationOutboxTestCase(unittest.TestCase):
         )
 
 
+    def test_sql_read_receipt_binds_every_merge_marker(self):
+        # Regression guard for the live UNBOUND_SQL_PARAMETER failure: the
+        # reads MERGE carries five '?' markers (two USING + three VALUES) and
+        # the databricks-mode call must pass exactly one parameter per marker.
+        captured = {}
+
+        def fake_run_mutation(sql, params, allowed_tables=None, **kwargs):
+            captured["sql"] = sql
+            captured["params"] = list(params)
+            return 1
+
+        with mock.patch(
+            "utils.approval_store.get_backend", return_value="databricks"
+        ), mock.patch.object(
+            notifications, "_notification_is_visible", return_value=True
+        ), mock.patch.object(
+            notifications, "run_mutation", side_effect=fake_run_mutation
+        ):
+            ok = notifications.mark_notification_read("ntf_1", "u-1")
+
+        self.assertTrue(ok)
+        self.assertEqual(captured["sql"], notifications._MERGE_READ_SQL)
+        self.assertEqual(captured["sql"].count("?"), 5)
+        self.assertEqual(len(captured["params"]), 5)
+        self.assertEqual(captured["params"][0], "u-1")
+        self.assertEqual(captured["params"][1], "ntf_1")
+        self.assertEqual(captured["params"][2], "u-1")
+        self.assertEqual(captured["params"][3], "ntf_1")
+        self.assertTrue(captured["params"][4])
+
+    def test_sql_publish_binds_every_merge_marker(self):
+        # The in-app publish MERGE works live; this guards its 16-parameter
+        # call against the same marker/parameter mismatch class.
+        captured = {}
+
+        def fake_run_mutation(sql, params, allowed_tables=None, **kwargs):
+            captured["sql"] = sql
+            captured["params"] = list(params)
+            return 1
+
+        with mock.patch(
+            "utils.approval_store.get_backend", return_value="databricks"
+        ), mock.patch.object(
+            notifications, "run_mutation", side_effect=fake_run_mutation
+        ):
+            row = notifications.publish_notification(
+                category="stage_entered",
+                title="Stage needs review",
+                body="Please review.",
+                recipient_id="u-1",
+                request_id="req_1",
+                dedupe_key="guard|stage_entered|req_1|u-1",
+            )
+
+        self.assertIsNotNone(row)
+        self.assertEqual(captured["sql"], notifications._MERGE_NOTIFICATION_SQL)
+        self.assertEqual(
+            captured["sql"].count("?"), len(captured["params"]), 16
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

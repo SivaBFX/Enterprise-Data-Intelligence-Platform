@@ -404,9 +404,14 @@ def mark_notification_read(
     if approval_store.get_backend() == "memory":
         _MEM_READS[receipt] = _now_iso()
         return True
+    # The reads MERGE binds five '?' markers: two build the USING source row
+    # and three feed the INSERT VALUES clause, so each id is passed twice —
+    # exactly one bound parameter per marker, mirroring the requests MERGE
+    # convention (regression tests assert this).
+    nid = str(notification_id).strip()
     run_mutation(
         _MERGE_READ_SQL,
-        [cleaned_user, str(notification_id).strip(), _now_iso()],
+        [cleaned_user, nid, cleaned_user, nid, _now_iso()],
         allowed_tables=(READS_TABLE,),
     )
     return True
