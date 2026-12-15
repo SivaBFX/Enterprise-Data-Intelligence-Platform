@@ -1037,6 +1037,22 @@ div[class*="st-key-databricks_workspace_topbar"]{position:sticky!important;top:0
 .top-nav-avatar{width:30px!important;height:30px!important;background:#F0F1F2!important;color:#373B40!important;border:1px solid #D9DDE2!important;font-size:.7rem!important}
 div.stButton>button[key*="top_sync_"]{min-height:32px!important;height:32px!important;border:1px solid #D9DDE2!important;border-radius:6px!important;color:#41464D!important;background:#FFF!important;font-size:.73rem!important}
 
+/* Topbar notification bell: real icon-button chrome sized to match the sync
+   chip (32px). Streamlit 1.68 renders the material icon as a
+   span[data-testid=stIconMaterial] ligature span (sized via font-size) and the
+   unread count as the link's <p> label, which we style as a red count pill. */
+div[class*="st-key-databricks_workspace_topbar"] div[data-testid="stPageLink"] a[data-testid="stPageLink-NavLink"]{display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:.28rem!important;height:32px!important;min-height:32px!important;width:32px!important;min-width:32px!important;padding:0!important;box-sizing:border-box!important;border:1px solid #D9DDE2!important;border-radius:6px!important;background:#FFF!important;color:#41464D!important;text-decoration:none!important}
+div[class*="st-key-databricks_workspace_topbar"] div[data-testid="stPageLink"] a[data-testid="stPageLink-NavLink"] span[data-testid="stIconMaterial"]{font-size:18px!important;line-height:1!important;color:#41464D!important}
+div[class*="st-key-databricks_workspace_topbar"] div[data-testid="stPageLink"] a[data-testid="stPageLink-NavLink"]:hover{border-color:var(--edip-brand-border)!important;background:var(--edip-surface-subtle)!important}
+div[class*="st-key-databricks_workspace_topbar"] div[data-testid="stPageLink"] a[data-testid="stPageLink-NavLink"]:hover span[data-testid="stIconMaterial"]{color:var(--edip-brand-hover)!important}
+/* Unread state: widen past the 32px square to fit the count pill and tint the
+   bell brand-red. */
+div[class*="st-key-databricks_workspace_topbar"] div[data-testid="stPageLink"] a[data-testid="stPageLink-NavLink"]:has(span[data-testid="stIconMaterial"] + p){width:auto!important;min-width:32px!important;padding:0 8px!important;border-color:var(--edip-brand-border)!important;background:var(--edip-brand-soft)!important}
+div[class*="st-key-databricks_workspace_topbar"] div[data-testid="stPageLink"] a[data-testid="stPageLink-NavLink"]:has(span[data-testid="stIconMaterial"] + p) span[data-testid="stIconMaterial"]{color:var(--edip-brand)!important}
+div[class*="st-key-databricks_workspace_topbar"] div[data-testid="stPageLink"] a[data-testid="stPageLink-NavLink"] p{background:var(--edip-danger)!important;color:#FFF!important;border-radius:999px!important;font-size:.66rem!important;font-weight:700!important;line-height:1!important;padding:2px 6px!important;min-width:17px!important;text-align:center!important;margin:0!important}
+/* Vertically center the right-hand cluster (sync chip · bell · avatar). */
+div[class*="st-key-databricks_workspace_topbar"] div[data-testid="stHorizontalBlock"]{align-items:center!important}
+
 /* Dark grouped navigation with a real page search */
 section[data-testid="stSidebar"],section[data-testid="stSidebar"]>div:first-child,section[data-testid="stSidebar"] div[data-testid="stSidebarContent"],section[data-testid="stSidebar"] div[data-testid="stSidebarUserContent"]{background:var(--edip-nav)!important;color:#F7F7F8!important}
 section[data-testid="stSidebar"]{border-right:1px solid #2A2B30!important;box-shadow:none!important}
