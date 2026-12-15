@@ -73,27 +73,10 @@ CREATE TABLE IF NOT EXISTS workspace.approvals.approval_delegations (
 USING DELTA
 COMMENT 'Stage approval authority delegations (time-bound, scope- and amount-limited)';
 
--- Transactional notification outbox: the app only enqueues rows
--- (see utils/notifications.py); a scheduled job drains them over SMTP.
-CREATE TABLE IF NOT EXISTS workspace.approvals.approval_notifications_outbox (
-  notification_id  STRING NOT NULL,
-  category         STRING NOT NULL,              -- decision_recorded|delegation_granted|delegation_revoked
-  recipient_id     STRING NOT NULL,              -- workspace user id (never a system actor)
-  recipient_email  STRING,                       -- resolved at drain time via NOTIFICATIONS_USER_EMAILS when empty
-  recipient_name   STRING,
-  subject          STRING NOT NULL,
-  body             STRING NOT NULL,
-  request_id       STRING,
-  domain           STRING,
-  status           STRING NOT NULL,              -- pending|sent|failed
-  attempts         INT,                          -- delivery attempts; failed rows can be reset to 'pending'
-  last_error       STRING,
-  created_at       STRING NOT NULL,
-  sent_at          STRING,
-  CONSTRAINT approval_notifications_outbox_pk PRIMARY KEY (notification_id)
-)
-USING DELTA
-COMMENT 'Approval workflow email notification outbox (durable queue drained by a scheduled job)';
+-- The legacy transactional email outbox (approval_notifications_outbox) was
+-- dropped on 2026-12-15: the in-app notification channel below replaced it.
+-- The dormant email helpers in utils/notifications.py remain as an optional
+-- future channel and are exercised only by tests (memory backend).
 
 -- In-app notification inbox (primary, Databricks-native channel): the app
 -- publishes rows here (see utils/notifications.py) and each user reads them
@@ -145,7 +128,6 @@ ALTER TABLE workspace.approvals.approval_events ADD COLUMN on_behalf_of_name STR
 -- GRANT SELECT, MODIFY ON TABLE workspace.approvals.approval_requests TO `app-service-principal`;
 -- GRANT INSERT, SELECT ON TABLE workspace.approvals.approval_events TO `app-service-principal`;
 -- GRANT SELECT, MODIFY ON TABLE workspace.approvals.approval_delegations TO `app-service-principal`;
--- GRANT SELECT, MODIFY ON TABLE workspace.approvals.approval_notifications_outbox TO `app-service-principal`;
 -- GRANT SELECT, MODIFY ON TABLE workspace.approvals.approval_notifications TO `app-service-principal`;
 -- GRANT SELECT, MODIFY ON TABLE workspace.approvals.approval_notification_reads TO `app-service-principal`;
 
