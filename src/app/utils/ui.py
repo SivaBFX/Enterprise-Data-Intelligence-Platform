@@ -265,7 +265,7 @@ def render_sidebar(
 def render_top_navigation(
     breadcrumbs: Optional[List[str]] = None,
     current_page: str = "Executive Overview",
-    status_text: Optional[str] = "Gold Layer · Live Sync",
+    status_text: Optional[str] = "Refresh Gold Layer",
     status_tone: str = "success",
     user_initials: str = "SM",
     user_display: Optional[str] = None,
@@ -301,7 +301,7 @@ def render_top_navigation(
             status_col, bell_col, user_col = st.columns([2.8, 0.5, 0.7])
             with status_col:
                 safe_key = "".join(ch if ch.isalnum() else "_" for ch in current_page)
-                sync_label = f"● {status_text}  ↻" if status_text else "● Live Sync  ↻"
+                sync_label = f"{status_text} ↻" if status_text else "Sync ↻"
                 if st.button(sync_label, key=f"top_sync_{safe_key}", width="stretch"):
                     if hasattr(st, "cache_data") and hasattr(st.cache_data, "clear"):
                         st.cache_data.clear()

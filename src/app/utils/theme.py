@@ -1041,7 +1041,11 @@ div[class*="st-key-databricks_workspace_topbar"] div[data-testid="stElementConta
 .dbx-crumb-workspace{color:#747A82;overflow:hidden;text-overflow:ellipsis}.dbx-crumb-separator{color:#B0B4BA}.dbx-crumb-current{color:#202124;font-weight:650;overflow:hidden;text-overflow:ellipsis}
 .dbx-topbar-user{height:32px;display:flex;align-items:center;justify-content:flex-end}
 .top-nav-avatar{width:30px!important;height:30px!important;background:#F0F1F2!important;color:#373B40!important;border:1px solid #D9DDE2!important;font-size:.7rem!important}
-div.stButton>button[key*="top_sync_"]{min-height:24px!important;height:24px!important;padding:0 .55rem!important;border:1px solid #D9DDE2!important;border-radius:6px!important;color:#41464D!important;background:#FFF!important;font-size:.66rem!important}
+/* "Refresh Gold Layer" chip: soft-green live pill with a status dot (the dot
+   is CSS-drawn, not text, so it always renders in the right color). */
+div.stButton>button[key*="top_sync_"]{display:inline-flex!important;align-items:center!important;justify-content:center!important;min-height:24px!important;height:24px!important;padding:0 .6rem!important;border:1px solid #CBE7D4!important;border-radius:999px!important;color:#1F7A44!important;background:#E9F6EE!important;font-size:.68rem!important;font-weight:600!important}
+div.stButton>button[key*="top_sync_"]::before{content:"";flex:0 0 7px;width:7px;height:7px;border-radius:50%;background:#22A55B;margin-right:6px}
+div.stButton>button[key*="top_sync_"]:hover{border-color:#A8D8BC!important;background:#DFF0E5!important}
 
 /* Topbar notification bell: real icon-button chrome sized a touch larger than
    the sync chip for comfortable tapping (28px). Streamlit 1.68 renders the
