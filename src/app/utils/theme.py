@@ -1027,6 +1027,12 @@ html,body,.stApp,div[data-testid="stAppViewContainer"],div[data-testid="stMain"]
 header[data-testid="stHeader"]{height:0!important;min-height:0!important;background:transparent!important}
 header[data-testid="stHeader"]>div{height:0!important}
 div[class*="st-key-databricks_workspace_topbar"]{position:sticky!important;top:0!important;z-index:110!important;background:#fff!important;border:1px solid #E4E6EA!important;border-top:3px solid var(--edip-brand)!important;border-radius:8px!important;padding:.3rem .7rem!important;margin:0 0 1rem!important;box-shadow:0 2px 8px rgba(20,24,28,.06)!important}
+/* Keep the brand/logo text vertically centered in the slim bar: Streamlit's
+   stMarkdown + stVerticalBlock wrappers add default margins/gaps that push the
+   raw-HTML brand row off-center. */
+div[class*="st-key-databricks_workspace_topbar"] div[data-testid="stMarkdown"],div[class*="st-key-databricks_workspace_topbar"] div[data-testid="stMarkdownContainer"]{margin:0!important;padding:0!important}
+div[class*="st-key-databricks_workspace_topbar"] div[data-testid="stVerticalBlock"]{gap:0!important}
+div[class*="st-key-databricks_workspace_topbar"] div[data-testid="stElementContainer"]{margin:0!important;padding:0!important}
 .dbx-topbar-brand{min-height:32px;display:flex;align-items:center;gap:.7rem;white-space:nowrap;overflow:hidden}
 .dbx-brand-mark{width:30px;height:30px;display:inline-flex;flex:0 0 30px;align-items:center;justify-content:center;color:var(--edip-brand)}
 .dbx-topbar-app-name{color:#202124;font-size:.87rem;font-weight:680;letter-spacing:-.02em}
