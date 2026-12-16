@@ -1026,14 +1026,14 @@ html,body,.stApp,div[data-testid="stAppViewContainer"],div[data-testid="stMain"]
 .main .block-container,div[data-testid="stMainBlockContainer"],.stMainBlockContainer{max-width:1680px!important;padding:1rem 2rem 3rem!important}
 header[data-testid="stHeader"]{height:0!important;min-height:0!important;background:transparent!important}
 header[data-testid="stHeader"]>div{height:0!important}
-div[class*="st-key-databricks_workspace_topbar"]{position:sticky!important;top:0!important;z-index:110!important;background:#fff!important;border:1px solid #E4E6EA!important;border-top:3px solid var(--edip-brand)!important;border-radius:8px!important;padding:.55rem .8rem!important;margin:0 0 1rem!important;box-shadow:0 2px 8px rgba(20,24,28,.06)!important}
-.dbx-topbar-brand{min-height:38px;display:flex;align-items:center;gap:.7rem;white-space:nowrap;overflow:hidden}
+div[class*="st-key-databricks_workspace_topbar"]{position:sticky!important;top:0!important;z-index:110!important;background:#fff!important;border:1px solid #E4E6EA!important;border-top:3px solid var(--edip-brand)!important;border-radius:8px!important;padding:.3rem .7rem!important;margin:0 0 1rem!important;box-shadow:0 2px 8px rgba(20,24,28,.06)!important}
+.dbx-topbar-brand{min-height:32px;display:flex;align-items:center;gap:.7rem;white-space:nowrap;overflow:hidden}
 .dbx-brand-mark{width:30px;height:30px;display:inline-flex;flex:0 0 30px;align-items:center;justify-content:center;color:var(--edip-brand)}
 .dbx-topbar-app-name{color:#202124;font-size:.87rem;font-weight:680;letter-spacing:-.02em}
 .dbx-topbar-divider{height:22px;width:1px;background:#E5E7EB}
 .dbx-topbar-breadcrumbs{min-width:0;display:inline-flex;align-items:center;gap:.4rem;overflow:hidden;font-size:.8rem}
 .dbx-crumb-workspace{color:#747A82;overflow:hidden;text-overflow:ellipsis}.dbx-crumb-separator{color:#B0B4BA}.dbx-crumb-current{color:#202124;font-weight:650;overflow:hidden;text-overflow:ellipsis}
-.dbx-topbar-user{height:38px;display:flex;align-items:center;justify-content:flex-end}
+.dbx-topbar-user{height:32px;display:flex;align-items:center;justify-content:flex-end}
 .top-nav-avatar{width:30px!important;height:30px!important;background:#F0F1F2!important;color:#373B40!important;border:1px solid #D9DDE2!important;font-size:.7rem!important}
 div.stButton>button[key*="top_sync_"]{min-height:26px!important;height:26px!important;border:1px solid #D9DDE2!important;border-radius:6px!important;color:#41464D!important;background:#FFF!important;font-size:.72rem!important}
 
