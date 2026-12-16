@@ -1041,15 +1041,16 @@ div.stButton>button[key*="top_sync_"]{min-height:32px!important;height:32px!impo
    chip (32px). Streamlit 1.68 renders the material icon as a
    span[data-testid=stIconMaterial] ligature span (sized via font-size) and the
    unread count as the link's <p> label, which we style as a red count pill. */
-div[class*="st-key-databricks_workspace_topbar"] div[data-testid="stPageLink"] a[data-testid="stPageLink-NavLink"]{display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:.28rem!important;height:32px!important;min-height:32px!important;width:32px!important;min-width:32px!important;padding:0!important;box-sizing:border-box!important;border:1px solid #D9DDE2!important;border-radius:6px!important;background:#FFF!important;color:#41464D!important;text-decoration:none!important}
+div[class*="st-key-databricks_workspace_topbar"] div[data-testid="stPageLink"] a[data-testid="stPageLink-NavLink"]{display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:.28rem!important;height:32px!important;min-height:32px!important;width:32px!important;min-width:32px!important;padding:0!important;box-sizing:border-box!important;border:1px solid #D9DDE2!important;border-radius:6px!important;background:#FFF!important;color:#41464D!important;text-decoration:none!important;position:relative!important;overflow:visible!important}
 div[class*="st-key-databricks_workspace_topbar"] div[data-testid="stPageLink"] a[data-testid="stPageLink-NavLink"] span[data-testid="stIconMaterial"]{font-size:18px!important;line-height:1!important;color:#41464D!important}
 div[class*="st-key-databricks_workspace_topbar"] div[data-testid="stPageLink"] a[data-testid="stPageLink-NavLink"]:hover{border-color:var(--edip-brand-border)!important;background:var(--edip-surface-subtle)!important}
 div[class*="st-key-databricks_workspace_topbar"] div[data-testid="stPageLink"] a[data-testid="stPageLink-NavLink"]:hover span[data-testid="stIconMaterial"]{color:var(--edip-brand-hover)!important}
-/* Unread state: widen past the 32px square to fit the count pill and tint the
-   bell brand-red. */
-div[class*="st-key-databricks_workspace_topbar"] div[data-testid="stPageLink"] a[data-testid="stPageLink-NavLink"]:has(span[data-testid="stIconMaterial"] + p){width:auto!important;min-width:32px!important;padding:0 8px!important;border-color:var(--edip-brand-border)!important;background:var(--edip-brand-soft)!important}
-div[class*="st-key-databricks_workspace_topbar"] div[data-testid="stPageLink"] a[data-testid="stPageLink-NavLink"]:has(span[data-testid="stIconMaterial"] + p) span[data-testid="stIconMaterial"]{color:var(--edip-brand)!important}
-div[class*="st-key-databricks_workspace_topbar"] div[data-testid="stPageLink"] a[data-testid="stPageLink-NavLink"] p{background:var(--edip-danger)!important;color:#FFF!important;border-radius:999px!important;font-size:.66rem!important;font-weight:700!important;line-height:1!important;padding:2px 6px!important;min-width:17px!important;text-align:center!important;margin:0!important}
+/* Unread state: the count is taken OUT OF FLOW (absolute badge below), so the
+   32px box and the centered bell glyph never change size or clip. The earlier
+   in-flow pill squeezed the icon (span + p adjacency also failed :has(), since
+   the label <p> is not a direct sibling of the icon span) — do not restore it. */
+div[class*="st-key-databricks_workspace_topbar"] div[data-testid="stPageLink"] a[data-testid="stPageLink-NavLink"]:has(p) span[data-testid="stIconMaterial"]{color:var(--edip-brand)!important}
+div[class*="st-key-databricks_workspace_topbar"] div[data-testid="stPageLink"] a[data-testid="stPageLink-NavLink"] p{position:absolute!important;top:-5px!important;right:-6px!important;z-index:2!important;background:var(--edip-danger)!important;color:#FFF!important;border-radius:999px!important;font-size:.62rem!important;font-weight:700!important;line-height:1!important;padding:2px 5px!important;min-width:16px!important;text-align:center!important;margin:0!important;box-shadow:0 0 0 2px #FFFFFF!important}
 /* Vertically center the right-hand cluster (sync chip · bell · avatar). */
 div[class*="st-key-databricks_workspace_topbar"] div[data-testid="stHorizontalBlock"]{align-items:center!important}
 
