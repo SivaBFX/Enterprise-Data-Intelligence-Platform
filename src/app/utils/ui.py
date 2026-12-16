@@ -309,11 +309,15 @@ def render_top_navigation(
             with bell_col:
                 # Notification bell: always links to the inbox; carries the
                 # unread count as its label when the badge count is positive.
+                # Must ALWAYS pass an explicit label: with None Streamlit falls
+                # back to the page name ("Notifications"), which the badge CSS
+                # then paints as a stray red tag. Empty string renders an empty
+                # <p> that the theme hides with p:empty.
                 if _page_exists(NOTIFICATIONS_PAGE):
                     badge_label = (
                         str(int(notifications_unread))
                         if notifications_unread is not None and int(notifications_unread) > 0
-                        else None
+                        else ""
                     )
                     st.page_link(
                         NOTIFICATIONS_PAGE,

@@ -1056,11 +1056,16 @@ div[class*="st-key-databricks_workspace_topbar"] div[data-testid="stPageLink"] a
 div[class*="st-key-databricks_workspace_topbar"] div[data-testid="stPageLink"] a[data-testid="stPageLink-NavLink"] span[data-testid="stIconMaterial"]{font-size:20px!important;line-height:1!important;color:#41464D!important}
 div[class*="st-key-databricks_workspace_topbar"] div[data-testid="stPageLink"] a[data-testid="stPageLink-NavLink"]:hover{background:var(--edip-surface-subtle)!important}
 div[class*="st-key-databricks_workspace_topbar"] div[data-testid="stPageLink"] a[data-testid="stPageLink-NavLink"]:hover span[data-testid="stIconMaterial"]{color:var(--edip-brand-hover)!important}
+/* No unread count: hide the empty label <p> entirely — otherwise it still
+   renders as a bare red pill (Python fills label=None with the page name only
+   when a page object is passed; empty string stays empty in the DOM, so the
+   frontend renders an empty <p> that :empty can hide). */
+div[class*="st-key-databricks_workspace_topbar"] div[data-testid="stPageLink"] a[data-testid="stPageLink-NavLink"] p:empty{display:none!important}
 /* Unread state: the count is taken OUT OF FLOW (absolute badge below), so the
    32px hit area and the centered bell glyph never change size or clip. The earlier
    in-flow pill squeezed the icon (span + p adjacency also failed :has(), since
    the label <p> is not a direct sibling of the icon span) — do not restore it. */
-div[class*="st-key-databricks_workspace_topbar"] div[data-testid="stPageLink"] a[data-testid="stPageLink-NavLink"]:has(p) span[data-testid="stIconMaterial"]{color:var(--edip-brand)!important}
+div[class*="st-key-databricks_workspace_topbar"] div[data-testid="stPageLink"] a[data-testid="stPageLink-NavLink"]:has(p:not(:empty)) span[data-testid="stIconMaterial"]{color:var(--edip-brand)!important}
 div[class*="st-key-databricks_workspace_topbar"] div[data-testid="stPageLink"] a[data-testid="stPageLink-NavLink"] p{position:absolute!important;top:-4px!important;right:-5px!important;z-index:2!important;background:var(--edip-danger)!important;color:#FFF!important;border-radius:999px!important;font-size:.58rem!important;font-weight:700!important;line-height:1!important;padding:1px 4px!important;min-width:14px!important;text-align:center!important;margin:0!important;box-shadow:0 0 0 2px #FFFFFF!important}
 /* Vertically center the right-hand cluster (sync chip · bell · avatar). */
 div[class*="st-key-databricks_workspace_topbar"] div[data-testid="stHorizontalBlock"]{align-items:center!important}
