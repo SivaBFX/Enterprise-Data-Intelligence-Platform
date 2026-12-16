@@ -1035,7 +1035,7 @@ div[class*="st-key-databricks_workspace_topbar"]{position:sticky!important;top:0
 .dbx-crumb-workspace{color:#747A82;overflow:hidden;text-overflow:ellipsis}.dbx-crumb-separator{color:#B0B4BA}.dbx-crumb-current{color:#202124;font-weight:650;overflow:hidden;text-overflow:ellipsis}
 .dbx-topbar-user{height:32px;display:flex;align-items:center;justify-content:flex-end}
 .top-nav-avatar{width:30px!important;height:30px!important;background:#F0F1F2!important;color:#373B40!important;border:1px solid #D9DDE2!important;font-size:.7rem!important}
-div.stButton>button[key*="top_sync_"]{min-height:26px!important;height:26px!important;border:1px solid #D9DDE2!important;border-radius:6px!important;color:#41464D!important;background:#FFF!important;font-size:.72rem!important}
+div.stButton>button[key*="top_sync_"]{min-height:24px!important;height:24px!important;padding:0 .55rem!important;border:1px solid #D9DDE2!important;border-radius:6px!important;color:#41464D!important;background:#FFF!important;font-size:.66rem!important}
 
 /* Topbar notification bell: real icon-button chrome sized to match the sync
    chip (26px). Streamlit 1.68 renders the material icon as a
