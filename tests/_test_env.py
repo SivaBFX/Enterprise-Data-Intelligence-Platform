@@ -71,7 +71,7 @@ def install_test_stubs() -> types.ModuleType:
     st_stub.expander = lambda *a, **kw: _DummyContext()
     st_stub.container = lambda **kw: _DummyContext()
     st_stub.sidebar = _DummyContext()
-    st_stub.columns = lambda spec: [
+    st_stub.columns = lambda spec, **kwargs: [
         _DummyContext() for _ in range(spec if isinstance(spec, int) else len(spec))
     ]
     st_stub.tabs = lambda labels: [_DummyContext() for _ in labels]

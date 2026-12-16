@@ -161,7 +161,9 @@ def main() -> None:
         )
         return
 
-    show_filter, category_filter, _, mark_all = st.columns([0.8, 1.0, 0.4, 0.8])
+    show_filter, category_filter, _, mark_all = st.columns(
+        [0.8, 1.0, 0.4, 0.8], vertical_alignment="bottom"
+    )
     with show_filter:
         show_choice = st.selectbox("Show", ["All", "Unread only"], key="notif_show")
     with category_filter:
@@ -171,7 +173,12 @@ def main() -> None:
             key="notif_category",
         )
     with mark_all:
-        if st.button("Mark all as read", key="notif_mark_all", disabled=not unread_rows):
+        if st.button(
+            "Mark all as read",
+            key="notif_mark_all",
+            disabled=not unread_rows,
+            width="content",
+        ):
             mark_all_read(actor, personas)
             clear_unread_cache(auth_ctx)
             st.rerun()
