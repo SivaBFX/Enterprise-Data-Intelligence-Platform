@@ -1043,16 +1043,17 @@ div[class*="st-key-databricks_workspace_topbar"] div[data-testid="stElementConta
 .top-nav-avatar{width:30px!important;height:30px!important;background:#F0F1F2!important;color:#373B40!important;border:1px solid #D9DDE2!important;font-size:.7rem!important}
 div.stButton>button[key*="top_sync_"]{min-height:24px!important;height:24px!important;padding:0 .55rem!important;border:1px solid #D9DDE2!important;border-radius:6px!important;color:#41464D!important;background:#FFF!important;font-size:.66rem!important}
 
-/* Topbar notification bell: real icon-button chrome sized to match the sync
-   chip (24px). Streamlit 1.68 renders the material icon as a
+/* Topbar notification bell: real icon-button chrome sized a touch larger than
+   the sync chip for comfortable tapping (28px). Streamlit 1.68 renders the
+   material icon as a
    span[data-testid=stIconMaterial] ligature span (sized via font-size) and the
    unread count as the link's <p> label, which we style as a red count pill. */
-div[class*="st-key-databricks_workspace_topbar"] div[data-testid="stPageLink"] a[data-testid="stPageLink-NavLink"]{display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:.28rem!important;height:24px!important;min-height:24px!important;width:24px!important;min-width:24px!important;padding:0!important;box-sizing:border-box!important;border:1px solid #D9DDE2!important;border-radius:6px!important;background:#FFF!important;color:#41464D!important;text-decoration:none!important;position:relative!important;overflow:visible!important}
-div[class*="st-key-databricks_workspace_topbar"] div[data-testid="stPageLink"] a[data-testid="stPageLink-NavLink"] span[data-testid="stIconMaterial"]{font-size:14px!important;line-height:1!important;color:#41464D!important}
+div[class*="st-key-databricks_workspace_topbar"] div[data-testid="stPageLink"] a[data-testid="stPageLink-NavLink"]{display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:.28rem!important;height:28px!important;min-height:28px!important;width:28px!important;min-width:28px!important;padding:0!important;box-sizing:border-box!important;border:1px solid #D9DDE2!important;border-radius:6px!important;background:#FFF!important;color:#41464D!important;text-decoration:none!important;position:relative!important;overflow:visible!important}
+div[class*="st-key-databricks_workspace_topbar"] div[data-testid="stPageLink"] a[data-testid="stPageLink-NavLink"] span[data-testid="stIconMaterial"]{font-size:16px!important;line-height:1!important;color:#41464D!important}
 div[class*="st-key-databricks_workspace_topbar"] div[data-testid="stPageLink"] a[data-testid="stPageLink-NavLink"]:hover{border-color:var(--edip-brand-border)!important;background:var(--edip-surface-subtle)!important}
 div[class*="st-key-databricks_workspace_topbar"] div[data-testid="stPageLink"] a[data-testid="stPageLink-NavLink"]:hover span[data-testid="stIconMaterial"]{color:var(--edip-brand-hover)!important}
 /* Unread state: the count is taken OUT OF FLOW (absolute badge below), so the
-   24px box and the centered bell glyph never change size or clip. The earlier
+   28px box and the centered bell glyph never change size or clip. The earlier
    in-flow pill squeezed the icon (span + p adjacency also failed :has(), since
    the label <p> is not a direct sibling of the icon span) — do not restore it. */
 div[class*="st-key-databricks_workspace_topbar"] div[data-testid="stPageLink"] a[data-testid="stPageLink-NavLink"]:has(p) span[data-testid="stIconMaterial"]{color:var(--edip-brand)!important}
